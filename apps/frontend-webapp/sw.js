@@ -1,4 +1,4 @@
-const CACHE = 'grindx-v4';
+const CACHE = 'grindx-v5';
 const STATIC_ASSETS = [
     '/',
     '/index.html',
@@ -31,7 +31,9 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE).then((cache) => cache.addAll(STATIC_ASSETS))
+        caches.open(CACHE).then((cache) => cache.addAll(
+            STATIC_ASSETS.map((url) => new Request(url, { cache: 'reload' }))
+        ))
     );
 });
 

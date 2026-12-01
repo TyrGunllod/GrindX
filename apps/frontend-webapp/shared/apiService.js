@@ -66,9 +66,13 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ refresh_token: refreshToken }),
             });
-            if (!response.ok) return false;
+            if (!response.ok) {
+                if (response.status === 401 || response.status === 403) return false;
+                throw new Error('Falha ao renovar a sessão');
+            }
 
             const data = await response.json();
+            if (win.grindx?.session?.getRefreshToken?.() !== refreshToken) return false;
             win.grindx.session.setTokens({
                 accessToken: data.access_token,
                 refreshToken: data.refresh_token

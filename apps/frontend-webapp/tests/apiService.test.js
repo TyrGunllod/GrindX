@@ -217,3 +217,40 @@ test('erro de rede no refresh preserva a sessão', async () => {
     assert.equal(state.cleared, false);
     assert.equal(state.access, 'a1');
 });
+
+test('refresh respondendo 500 preserva a sessão', async () => {
+    const { win, state } = makeWin({
+        responses: [jsonResponse(401, {}), jsonResponse(500, {})],
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.get('/usuarios'), /renovar/);
+    assert.equal(state.cleared, false);
+    assert.equal(state.access, 'a1');
+});
+
+test('refresh em voo não ressuscita sessão encerrada', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const { win, state } = makeWin();
+    win.fetch = async (url, opts) => {
+        if (url.endsWith('/auth/refresh')) {
+            await gate;
+            return jsonResponse(200, { access_token: 'a2', refresh_token: 'r2' });
+        }
+        return opts.headers.Authorization === 'Bearer a1'
+            ? jsonResponse(401, {})
+            : jsonResponse(200, { ok: true });
+    };
+    const api = createApiService(win);
+
+    const pending = api.get('/usuarios');
+    await new Promise((resolve) => setImmediate(resolve)); // refresh em voo
+    win.grindx.session.clear();
+    release();
+
+    await assert.rejects(pending, /Sessão expirada/);
+    assert.equal(state.access, null);
+    assert.equal(state.refresh, null);
+});
