@@ -178,3 +178,42 @@ test('retry que também dá 401 não tenta refresh de novo', async (t) => {
     assert.equal(calls.length, 3);
     assert.equal(state.cleared, true);
 });
+
+test('401 concorrentes usam um único refresh', async () => {
+    let refreshes = 0;
+    let releaseRefresh;
+    const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; });
+    const { win } = makeWin();
+    win.fetch = async (url, opts) => {
+        if (url.endsWith('/auth/refresh')) {
+            refreshes += 1;
+            await refreshGate;
+            return jsonResponse(200, { access_token: 'a2', refresh_token: 'r2' });
+        }
+        if (opts.headers.Authorization === 'Bearer a1') return jsonResponse(401, {});
+        return jsonResponse(200, { ok: true });
+    };
+    const api = createApiService(win);
+
+    const pending = Promise.all([api.get('/a'), api.get('/b'), api.get('/c')]);
+    await new Promise((resolve) => setImmediate(resolve)); // deixa os 3 chegarem ao refresh
+    releaseRefresh();
+    const results = await pending;
+
+    assert.deepEqual(results, [{ ok: true }, { ok: true }, { ok: true }]);
+    assert.equal(refreshes, 1);
+});
+
+test('erro de rede no refresh preserva a sessão', async () => {
+    const { win, state } = makeWin({
+        responses: [
+            jsonResponse(401, {}),
+            () => Promise.reject(new Error('offline')),
+        ],
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.get('/usuarios'), /offline/);
+    assert.equal(state.cleared, false);
+    assert.equal(state.access, 'a1');
+});

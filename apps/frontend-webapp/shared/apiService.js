@@ -76,8 +76,15 @@
             return true;
         }
 
+        let refreshPromise = null;
+
         function refreshTokens() {
-            return doRefresh();
+            if (!refreshPromise) {
+                refreshPromise = doRefresh().finally(() => {
+                    refreshPromise = null;
+                });
+            }
+            return refreshPromise;
         }
 
         async function parseResponse(response) {
