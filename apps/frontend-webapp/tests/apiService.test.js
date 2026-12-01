@@ -70,7 +70,10 @@ test('createApiService envia Authorization e devolve o JSON', async () => {
 
 test('401 ainda limpa a sessão e redireciona', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const { win, state } = makeWin({ responses: [jsonResponse(401, { message: 'nope' })] });
+    const { win, state } = makeWin({
+        responses: [jsonResponse(401, { message: 'nope' })],
+        tokens: { access: 'a1', refresh: null },
+    });
     const api = createApiService(win);
 
     await assert.rejects(api.get('/usuarios'), /Sessão expirada/);
@@ -78,4 +81,100 @@ test('401 ainda limpa a sessão e redireciona', async (t) => {
 
     t.mock.timers.tick(2000);
     assert.equal(win.top.location.href, 'index.html');
+});
+
+test('401 renova o token e repete a requisição com o token novo', async () => {
+    const { win, calls, state } = makeWin({
+        responses: [
+            jsonResponse(401, { message: 'expirado' }),
+            jsonResponse(200, { access_token: 'a2', refresh_token: 'r2' }),
+            jsonResponse(200, { dados: 1 }),
+        ],
+    });
+    const api = createApiService(win);
+
+    const result = await api.get('/usuarios', { pagina: 2 });
+
+    assert.deepEqual(result, { dados: 1 });
+    assert.equal(calls.length, 3);
+    assert.equal(calls[1].url, 'http://localhost:8002/v1/auth/refresh');
+    assert.deepEqual(JSON.parse(calls[1].opts.body), { refresh_token: 'r1' });
+    assert.equal(calls[2].opts.headers.Authorization, 'Bearer a2');
+    assert.equal(calls[2].url, 'http://localhost:8002/v1/usuarios?pagina=2');
+    assert.equal(state.access, 'a2');
+    assert.equal(state.refresh, 'r2');
+    assert.equal(state.cleared, false);
+});
+
+test('refresh respondendo 401 limpa a sessão e redireciona', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { win, calls, state } = makeWin({
+        responses: [jsonResponse(401, {}), jsonResponse(401, {})],
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.get('/usuarios'), /Sessão expirada/);
+    assert.equal(calls.length, 2);
+    assert.equal(state.cleared, true);
+
+    t.mock.timers.tick(2000);
+    assert.equal(win.top.location.href, 'index.html');
+});
+
+test('retry de POST reenvia o body', async () => {
+    const { win, calls } = makeWin({
+        responses: [
+            jsonResponse(401, {}),
+            jsonResponse(200, { access_token: 'a2', refresh_token: 'r2' }),
+            jsonResponse(200, { ok: true }),
+        ],
+    });
+    const api = createApiService(win);
+
+    await api.post('/usuarios', { nome: 'Ana' });
+
+    assert.equal(calls[2].opts.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[2].opts.body), { nome: 'Ana' });
+});
+
+test('401 em /auth/token não tenta refresh nem redireciona', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { win, calls, state } = makeWin({
+        responses: [jsonResponse(401, { message: 'Credenciais inválidas' })],
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.post('/auth/token', { username: 'x' }, { auth: false }), /Credenciais inválidas/);
+    assert.equal(calls.length, 1);
+    assert.equal(state.cleared, false);
+    assert.equal(win.top.location.href, '');
+});
+
+test('sem refresh token vai direto para falha terminal', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { win, calls, state } = makeWin({
+        responses: [jsonResponse(401, {})],
+        tokens: { access: 'a1', refresh: null },
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.get('/usuarios'), /Sessão expirada/);
+    assert.equal(calls.length, 1);
+    assert.equal(state.cleared, true);
+});
+
+test('retry que também dá 401 não tenta refresh de novo', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { win, calls, state } = makeWin({
+        responses: [
+            jsonResponse(401, {}),
+            jsonResponse(200, { access_token: 'a2', refresh_token: 'r2' }),
+            jsonResponse(401, {}),
+        ],
+    });
+    const api = createApiService(win);
+
+    await assert.rejects(api.get('/usuarios'), /Sessão expirada/);
+    assert.equal(calls.length, 3);
+    assert.equal(state.cleared, true);
 });

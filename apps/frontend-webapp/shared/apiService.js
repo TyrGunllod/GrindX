@@ -41,6 +41,45 @@
             return token ? { Authorization: `Bearer ${token}` } : {};
         }
 
+        function handleAuthFailure() {
+            win.grindx.session.clear();
+            try {
+                const doc = win.top.document;
+                const toast = doc.createElement('div');
+                toast.className = 'toast toast-error';
+                toast.textContent = 'Sessão expirada. Você será redirecionado.';
+                toast.style.cssText = 'position:fixed;top:20px;right:20px;z-index:99999;padding:16px 24px;border-radius:8px;background:var(--skin-danger,#dc2626);color:#fff;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.2);animation:fadeIn 0.3s';
+                doc.body.appendChild(toast);
+                setTimeout(() => { win.top.location.href = 'index.html'; }, 2000);
+            } catch (e) {
+                win.location.href = 'index.html';
+            }
+            throw new Error('Sessão expirada. Faça login novamente.');
+        }
+
+        async function doRefresh() {
+            const refreshToken = win.grindx?.session?.getRefreshToken?.();
+            if (!refreshToken) return false;
+
+            const response = await win.fetch(buildApiUrl('/auth/refresh'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refresh_token: refreshToken }),
+            });
+            if (!response.ok) return false;
+
+            const data = await response.json();
+            win.grindx.session.setTokens({
+                accessToken: data.access_token,
+                refreshToken: data.refresh_token
+            });
+            return true;
+        }
+
+        function refreshTokens() {
+            return doRefresh();
+        }
+
         async function parseResponse(response) {
             // Handle 204 No Content - no body expected
             if (response.status === 204) {
@@ -48,25 +87,6 @@
                     throw new Error('Erro na requisição');
                 }
                 return null;
-            }
-
-            if (response.status === 401) {
-                const url = response.url || '';
-                if (!url.endsWith('/auth/token') && !url.includes('/auth/refresh')) {
-                    win.grindx.session.clear();
-                    try {
-                        const doc = win.top.document;
-                        const toast = doc.createElement('div');
-                        toast.className = 'toast toast-error';
-                        toast.textContent = 'Sessão expirada. Você será redirecionado.';
-                        toast.style.cssText = 'position:fixed;top:20px;right:20px;z-index:99999;padding:16px 24px;border-radius:8px;background:var(--skin-danger,#dc2626);color:#fff;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.2);animation:fadeIn 0.3s';
-                        doc.body.appendChild(toast);
-                        setTimeout(() => { win.top.location.href = 'index.html'; }, 2000);
-                    } catch (e) {
-                        win.location.href = 'index.html';
-                    }
-                    throw new Error('Sessão expirada. Faça login novamente.');
-                }
             }
 
             const contentType = response.headers.get('content-type') || '';
@@ -101,6 +121,17 @@
             }
 
             const response = await win.fetch(buildApiUrl(endpoint, params), fetchOptions);
+
+            if (response.status === 401) {
+                if (endpoint === '/auth/token' || endpoint === '/auth/refresh') {
+                    return parseResponse(response);
+                }
+                if (options._retried || !(await refreshTokens())) {
+                    return handleAuthFailure();
+                }
+                return request(endpoint, { ...options, _retried: true });
+            }
+
             return parseResponse(response);
         }
 
