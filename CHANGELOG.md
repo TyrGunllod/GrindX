@@ -2,6 +2,36 @@
 
 <!-- version list -->
 
+## v1.89.1 (2026-12-01)
+
+### Bug Fixes
+
+- Deduplica refresh concorrente e preserva sessao em falha de rede
+  ([`b1ea384`](https://github.com/TyrGunllod/GrindX/commit/b1ea384606ee4d3deec0b6c1d27fbe0cc2e9281f))
+
+- Preserva sessao em falhas transitorias e atualiza cache do pwa
+  ([`59c4a95`](https://github.com/TyrGunllod/GrindX/commit/59c4a953cef6881412668b675ecb768908207c8c))
+
+- Renova access token e repete requisicao apos 401
+  ([`1ed0a8d`](https://github.com/TyrGunllod/GrindX/commit/1ed0a8d97d5485a9cbb91b30f00770321a531eb7))
+
+### Documentation
+
+- Plano de implementacao da renovacao de sessao
+  ([`82231f6`](https://github.com/TyrGunllod/GrindX/commit/82231f61787b299c4568e05cd3ed0084493cc439))
+
+- Renovacao automatica do access token
+  ([`496bc6c`](https://github.com/TyrGunllod/GrindX/commit/496bc6c4b7eed85bea6f2042158fa75ca8f25cae))
+
+- Spec de renovacao de sessao (issue #8)
+  ([`6915131`](https://github.com/TyrGunllod/GrindX/commit/69151314f9297bbea10b6ead8c464d6f178952c6))
+
+### Refactoring
+
+- Extrai factory do apiService e getter de refresh token
+  ([`4a26d95`](https://github.com/TyrGunllod/GrindX/commit/4a26d959a1269f71f8cb29ed09f73ad29935b816))
+
+
 ## v1.89.0 (2026-11-24)
 
 ### Bug Fixes
