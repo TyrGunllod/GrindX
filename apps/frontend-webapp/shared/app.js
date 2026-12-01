@@ -84,6 +84,10 @@ class SessionManager {
         return this.storage.get('access_token');
     }
 
+    getRefreshToken() {
+        return this.storage.get('refresh_token');
+    }
+
     setTokens({ accessToken, refreshToken }) {
         this.storage.set('access_token', accessToken);
         this.storage.set('refresh_token', refreshToken);
