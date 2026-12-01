@@ -14,7 +14,7 @@ O GrindX usa JSON Web Tokens (JWT) com par de tokens de curta e longa duração.
 2. A `api-postgres` valida as credenciais contra o hash bcrypt no banco
 3. Retorna `access_token` (expira em 30 min) e `refresh_token` (expira em 7 dias)
 4. Cliente inclui `Authorization: Bearer <access_token>` em todas as requisições
-5. Quando o access token expira, cliente usa `POST /v1/auth/refresh` com o refresh token
+5. Quando o access token expira, `shared/apiService.js` chama `POST /v1/auth/refresh` automaticamente e repete a requisição uma única vez; falha de rede não encerra a sessão
 6. Se esquecer a senha, usa `POST /v1/auth/forgot-password` com o username
 7. Sistema gera senha temporária, envia por email e só altera o hash após confirmação de envio
 8. Usuário pode alterar a própria senha via `POST /v1/auth/change-password`
