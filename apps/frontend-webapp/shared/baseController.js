@@ -4,8 +4,8 @@
 
 (function initBaseController() {
     class BaseController {
-        constructor() {
-            this.token = window.grindx.session.getToken();
+        get token() {
+            return window.grindx.session.getToken();
         }
 
         requireAuth(redirectTo = 'index.html') {

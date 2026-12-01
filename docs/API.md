@@ -41,6 +41,8 @@ Emite um par de tokens JWT.
 
 Renova o access token usando o refresh token.
 
+> Chamado automaticamente pelo `shared/apiService.js` no primeiro `401` de endpoint autenticado; a requisição original é repetida uma única vez. Falha de rede no refresh não encerra a sessão.
+
 **Body:**
 
 ```json
