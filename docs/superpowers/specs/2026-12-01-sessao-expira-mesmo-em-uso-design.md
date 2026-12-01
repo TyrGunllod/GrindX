@@ -161,6 +161,7 @@ request(method, url, headers)
 | Arquivo | Mudança |
 |---|---|
 | `apps/frontend-webapp/shared/apiService.js` | `refreshTokens()` com dedupe; retry único no `request()`; `handleAuthFailure()` extraído; export `{ createApiService }` para testes (IIFE passa `window`), mantendo `window.grindx.api` intacto |
+| `apps/frontend-webapp/shared/app.js` | `SessionManager.getRefreshToken()` (simétrico a `getToken()`) |
 | `apps/frontend-webapp/tests/apiService.test.js` (novo) | Testes com `fetch` fake e `window` fake |
 | `README.md`, `docs/SETUP.md`, `docs/SECURITY.md` | Explicar que o access token expira em 30 min mas é renovado automaticamente enquanto houver requisições (Docs Sync) |
 
@@ -235,5 +236,6 @@ Regressão: `node --test tests/` completo (inactivity, mensagensWidget, notifica
 
 Se o refresh token estiver vencido (7 dias) ou o usuário for desativado, a falha é
 terminal e o `POST /v1/auth/logout` ainda exige token válido — a sessão de auditoria
-correspondente permanece aberta. Resolver isso exige endpoint de logout tolerante a
-token expirado ou fechamento por timeout no backend; tratar em issue separada.
+correspondente permanece aberta.
+
+Acompanhamento: **issue #9** (`fix/sessao-auditoria-token-expirado`).
