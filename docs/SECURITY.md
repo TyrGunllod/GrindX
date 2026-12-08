@@ -27,13 +27,10 @@ A `api-sqlserver` **não emite nem valida tokens JWT** — seus endpoints (`/v1/
 ### Configuração
 
 ```env
-# api-postgres/.env
+# .env na raiz — mesma chave para todas as APIs
 SECRET_KEY=chave-forte-aleatória-mínimo-32-chars
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
-
-# api-sqlserver/.env — mesma chave
-SECRET_KEY=chave-forte-aleatória-mínimo-32-chars
 ```
 
 Para gerar uma chave segura:

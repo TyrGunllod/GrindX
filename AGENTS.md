@@ -106,6 +106,7 @@ Config ruff em `apps/api-postgres/ruff.toml`: select E, F, I — ignore E501 —
 - **Frontend**: `shared/core.css` (tokens CSS), `shared/app.js` (UIFactory), `shared/skinLoader.js` (temas); módulos standalone em `modules/` com `index.html`, `script.js`, `style.css`
 - **Design system**: Glassmorphism, `var(--...)` para tudo, nunca cores/fontes fixas
 - **compose.yaml**: ambas as APIs usam `network_mode: "container:grindx-frontend"` (compartilham rede do nginx)
+- **Env**: `.env` único na raiz (`env_file=(".env", <raiz>/.env)` nos três `apps/*` — raiz vence sobre `.env` local esquecido) e `env_file` do compose. `.env.example` único na raiz; `APP_NAME`/`APP_VERSION` **não** entram nele (usam o default de cada `config.py`)
 - **Containerização**: Podman (não Docker), `podman-compose.yml` — no Windows requer `podman machine` com conexão rootful
 - **Volumes no WSL**: `compose.yaml` usa `${HOME:-.}` para paths de volume (não `./` relativo, nem `${PWD}`). Projeto deve estar clonado dentro do filesystem WSL (`~/...`), não em `/mnt/c/...`
 - **Ordem de scripts nos módulos**: `config.js` → `app.js` → `apiService.js` → `baseController.js` → `script.js`. `config.js` deve ser incluído em TODO `index.html` de módulo

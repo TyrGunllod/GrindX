@@ -52,7 +52,7 @@ cd apps/api-postgres
 python -m venv .venv && .\.venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Configurar banco
+# 3. Configurar banco (na raiz do projeto — .env único para todas as APIs)
 copy .env.example .env   # editar DATABASE_URL e SECRET_KEY
 
 # 4. Rodar migrações e popular dados iniciais

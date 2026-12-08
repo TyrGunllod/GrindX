@@ -60,8 +60,10 @@ python -m venv .venv
 .\.venv\Scripts\activate          # Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Configurar ambiente
+# 2. Configurar ambiente (na raiz do monorepo — .env único)
+cd ../..
 copy .env.example .env            # preencher DATABASE_URL e LLM_API_KEY
+cd apps/agente-ia
 
 # 3. Subir
 uvicorn app.main:app --host 0.0.0.0 --port 8003

@@ -66,7 +66,7 @@ pip install -r requirements.txt
 
 ### 2. Variáveis de Ambiente
 
-Copie `.env.example` para `.env` e ajuste as credenciais do PostgreSQL.
+Copie `.env.example` **da raiz do monorepo** para `.env` (na raiz) e ajuste as credenciais do PostgreSQL — é o arquivo único lido por todas as APIs.
 
 ### 3. Banco de Dados
 

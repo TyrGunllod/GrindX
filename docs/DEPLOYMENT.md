@@ -151,7 +151,7 @@ O `compose.yaml` define três serviços:
 | `api-sqlserver` | — (nenhuma; usa `network_mode: container:grindx-frontend`) | python:3.12-slim |
 | `api-postgres` | — (nenhuma; usa `network_mode: container:grindx-frontend`) | python:3.12-slim |
 
-As APIs **não expõem portas próprias** no host — elas publicam via `network_mode: "container:grindx-frontend"` (compartilham a rede/portas do frontend) e rodam com `user: "1001:1001"`. Env files ficam na **raiz do repositório** (`.env.postgres` e `.env.sqlserver`).
+As APIs **não expõem portas próprias** no host — elas publicam via `network_mode: "container:grindx-frontend"` (compartilham a rede/portas do frontend) e rodam com `user: "1001:1001"`. O **único** `.env` fica na **raiz do repositório** e é montado em `/app/.env` nos dois containers.
 
 O pacote `packages/` é copiado para a imagem (`/app/packages/`) e sobrescrito por bind mount em `compose.yaml` (`./packages:/app/packages:z`) para facilitar o desenvolvimento. Em produção standalone (sem compose), o `shared` já está embutido na imagem. O frontend é servido via Nginx oficial com cache de assets e gzip.
 
@@ -198,7 +198,7 @@ volumes:
   - ./.certs:/etc/nginx/certs:ro,z
 ```
 
-As APIs montam `.env.postgres`/`.env.sqlserver` (na raiz) em `/app/.env` e `./packages` em `/app/packages`.
+As APIs montam o `.env` da raiz em `/app/.env` e `./packages` em `/app/packages`.
 
 Os módulos do frontend já vêm embutidos na imagem (pasta `modules/` do Dockerfile); não há volume para `modules` no compose padrão.
 
