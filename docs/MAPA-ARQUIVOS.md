@@ -189,9 +189,6 @@ GrindX/
 │   │   │   ├── test_config_security.py  ✅
 │   │   │   ├── test_rate_limit.py       ✅
 │   │   │   └── test_upload_security.py  ✅
-│   │   ├── .env                        ✅ (não versionar)
-│   │   ├── .env.dev                    ✅ (não versionar)
-│   │   ├── .env.example                ✅
 │   │   ├── alembic.ini                 ✅
 │   │   ├── Containerfile               ✅
 │   │   ├── Dockerfile                  ✅
@@ -237,9 +234,6 @@ GrindX/
 │   │   │   │   └── test_protheus.py        ✅
 │   │   │   ├── __init__.py             ✅
 │   │   │   └── conftest.py             ✅
-│   │   ├── .env                        ✅ (não versionar)
-│   │   ├── .env.dev                    ✅ (não versionar)
-│   │   ├── .env.example                ✅
 │   │   ├── Containerfile               ✅
 │   │   ├── Dockerfile                  ✅
 │   │   ├── README.md                   ✅
@@ -372,6 +366,7 @@ GrindX/
 ├── compose.yaml                        ✅ Orquestração Podman
 ├── compose.postgres.yaml               ✅ PostgreSQL + pgvector
 ├── compose.oci.yaml                    ✅ Deploy OCI (agente + postgres)
+├── .env.example                        ✅ Variáveis de ambiente (único, raiz)
 ├── .env.oci.example                    ✅ Variáveis de produção (OCI)
 ├── render.yaml                         ✅ Blueprint Render (deploy alternativo)
 ├── import/

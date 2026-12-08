@@ -67,7 +67,7 @@ Esperado: `vector` disponível. O agente executa `CREATE EXTENSION IF NOT EXISTS
 
 ## 5. Configurar o agente
 
-No ambiente do agente (`apps/agente-ia/.env` ou as env vars do Render/Neon):
+No `.env` da raiz (ou nas env vars do Render/Neon), para o agente:
 
 ```
 DATABASE_URL=postgresql://postgres.<REF>:<SENHA>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres?sslmode=require

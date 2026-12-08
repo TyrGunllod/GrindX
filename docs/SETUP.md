@@ -48,11 +48,11 @@ python -m venv .venv
 # Instalar dependências
 pip install -r requirements.txt
 
-# Configurar variáveis de ambiente
+# Configurar variáveis de ambiente (na raiz do projeto)
 copy .env.example .env
 ```
 
-Editar `.env` com seus valores reais:
+O `.env` é **único** e fica na raiz do repositório — as três APIs e o compose leem o mesmo arquivo. Editar nele:
 
 ```env
 DATABASE_URL=postgresql+psycopg://postgres:SUA_SENHA@localhost:5432/grindx
@@ -90,11 +90,9 @@ cd apps/api-sqlserver
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
-
-copy .env.example .env
 ```
 
-Editar `.env`:
+As variáveis `DB_*` ficam no **mesmo** `.env` da raiz (não há `.env` dentro de `apps/api-sqlserver`):
 
 ```env
 DB_SERVER=XXX.XXX.XXX.XXX,XXXXX
@@ -102,10 +100,9 @@ DB_DATABASE=Database_Name
 DB_USERNAME=User_Name
 DB_PASSWORD=senha_real_aqui
 DB_DRIVER=ODBC Driver 17 for SQL Server
-
-# Deve ser IDÊNTICA à SECRET_KEY da api-postgres
-SECRET_KEY=chave-secreta-forte-com-pelo-menos-32-caracteres
 ```
+
+A `SECRET_KEY` é a mesma do `.env` da raiz — é o que permite validar aqui os tokens emitidos pela `api-postgres`.
 
 ### 3.1 Instalação nativa no Linux sem container (Debian 12 / Ubuntu 22.04+)
 
@@ -149,7 +146,7 @@ cat /etc/odbcinst.ini
 ls -l /opt/microsoft/msodbcsql*/lib64/
 ```
 
-`.env` deve apontar para o driver instalado:
+`DB_DRIVER` no `.env` da raiz deve apontar para o driver instalado:
 
 ```env
 # se instalou msodbcsql17
@@ -210,7 +207,7 @@ make dev-agente
 
 Acessar: `http://localhost:8101`
 
-> **Agente de IA:** para o assistente de manuais funcionar, configure `apps/agente-ia/.env` (copie de `.env.example`) com `DATABASE_URL` e `LLM_API_KEY` (DeepSeek). O Postgres precisa ter a extensão `pgvector` (o agente cria o schema/tabela sozinho na subida). Os manuais são importados pelo módulo **Gestão → Configurar Agente**.
+> **Agente de IA:** para o assistente de manuais funcionar, preencha `DATABASE_URL` e `LLM_API_KEY` (DeepSeek) no `.env` da raiz. O Postgres precisa ter a extensão `pgvector` (o agente cria o schema/tabela sozinho na subida). Os manuais são importados pelo módulo **Gestão → Configurar Agente**.
 
 ---
 
@@ -303,7 +300,7 @@ O `compose.yaml` (na raiz — **não existe** `podman-compose.yml`) define 3 ser
 | `api-sqlserver` | — (nenhuma) | usa `network_mode: "container:grindx-frontend"`, `user: "1001:1001"` |
 | `api-postgres` | — (nenhuma) | usa `network_mode: "container:grindx-frontend"`, `user: "1001:1001"` |
 
-As APIs não expõem portas próprias no host — elas compartilham a rede do container `grindx-frontend`. Os env files ficam na **raiz do repositório**: `.env.postgres` e `.env.sqlserver`. O compose também monta `./.certs` (certificados nginx) e `./packages` (bind mount).
+As APIs não expõem portas próprias no host — elas compartilham a rede do container `grindx-frontend`. O **único** `.env` fica na raiz do repositório e é montado em `/app/.env` nos dois containers. O compose também monta `./.certs` (certificados nginx) e `./packages` (bind mount).
 
 ### Volumes no compose.yaml
 
@@ -382,11 +379,11 @@ set PYTHONPATH=D:\_Projetos\GrindX\packages
 ### Erro de conexão com PostgreSQL
 
 - Verificar se o serviço está rodando: `pg_ctl status`
-- Verificar `DATABASE_URL` no `.env`
+- Verificar `DATABASE_URL` no `.env` da raiz
 
 ### Erro de autenticação JWT entre as APIs
 
-- Confirmar que `SECRET_KEY` é idêntica nos dois `.env`
+- Confirmar que a `SECRET_KEY` do `.env` da raiz é a mesma usada na emissão do token (há um único arquivo para todas as APIs)
 
 ### Rate limit no CI
 

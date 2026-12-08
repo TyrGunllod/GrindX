@@ -77,7 +77,7 @@ sudo ACCEPT_EULA=Y apt install -y unixodbc unixodbc-dev msodbcsql17  # ou msodbc
 
 odbcinst -q -d -v  # deve listar o driver instalado
 ```
-`.env` deve alinhar com o pacote: `DB_DRIVER=ODBC Driver 17 for SQL Server` (para `msodbcsql17`) ou `ODBC Driver 18 for SQL Server` (para `msodbcsql18`). Erro `Can't open lib 'ODBC Driver 17'` = mismatch.
+`DB_DRIVER` no `.env` da raiz deve alinhar com o pacote: `DB_DRIVER=ODBC Driver 17 for SQL Server` (para `msodbcsql17`) ou `ODBC Driver 18 for SQL Server` (para `msodbcsql18`). Erro `Can't open lib 'ODBC Driver 17'` = mismatch.
 
 Remover: `sudo apt remove -y msodbcsql18 && sudo apt autoremove -y`.
 
@@ -89,9 +89,9 @@ DB_DRIVER=pymssql
 
 ### 3. Variáveis de Ambiente
 
-Ajuste as variáveis `DB_SERVER`, `DB_DATABASE`, `DB_USERNAME` e `DB_PASSWORD` no `.env`.
+Ajuste as variáveis `DB_SERVER`, `DB_DATABASE`, `DB_USERNAME` e `DB_PASSWORD` no `.env` da raiz do monorepo.
 
-A `SECRET_KEY` deve ser **idêntica** à da `api-postgres` para validação cruzada de tokens JWT.
+A `SECRET_KEY` vem do mesmo `.env` da raiz — igual à usada pela `api-postgres`, o que valida os tokens JWT cruzados.
 
 ### 4. Execução
 
