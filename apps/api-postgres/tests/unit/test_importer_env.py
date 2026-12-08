@@ -1,4 +1,7 @@
-"""O importador resolve DATABASE_URL tanto do /app/.env quanto do .env da raiz."""
+"""O importador resolve DATABASE_URL tanto do /app/.env quanto do .env da raiz.
+
+Precedência igual à dos `config.py`: o `.env` da raiz vence o da API.
+"""
 
 import pytest
 
@@ -17,13 +20,22 @@ def dirs(tmp_path, monkeypatch):
     return api_dir, root_dir
 
 
-def test_uses_api_dir_env_when_present(dirs):
+def test_root_env_wins_when_both_exist(dirs):
     api_dir, root_dir = dirs
     (api_dir / ".env").write_text(
         "DATABASE_URL=postgresql://from-api\n", encoding="utf-8"
     )
     (root_dir / ".env").write_text(
         "DATABASE_URL=postgresql://from-root\n", encoding="utf-8"
+    )
+
+    assert import_module._get_database_url() == "postgresql://from-root"
+
+
+def test_uses_api_dir_env_when_root_missing(dirs):
+    api_dir, _ = dirs
+    (api_dir / ".env").write_text(
+        "DATABASE_URL=postgresql://from-api\n", encoding="utf-8"
     )
 
     assert import_module._get_database_url() == "postgresql://from-api"

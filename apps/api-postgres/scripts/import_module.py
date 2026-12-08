@@ -385,8 +385,9 @@ def _get_database_url() -> str | None:
                 continue
             key, value = line.split("=", 1)
             if key.strip() == "DATABASE_URL":
-                return value.strip().strip('"').strip("'")
-    return None
+                # a raiz vence: continua o laço para o próximo arquivo
+                url = value.strip().strip('"').strip("'")
+    return url if url else None
 
 
 def _get_db_current_revision() -> str | None:
