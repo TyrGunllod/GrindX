@@ -370,22 +370,22 @@ def _get_database_url() -> str | None:
 
     O importador também roda via CLI (fora do processo do servidor), onde
     ``app`` não está no ``sys.path``. Lemos ``DATABASE_URL`` do ambiente ou do
-    ``.env`` da API.
+    ``.env`` da API (dentro do container) ou do ``.env`` da raiz (dev/CLI).
     """
     url = os.environ.get("DATABASE_URL")
     if url:
         return url
 
-    env_file = _get_api_dir() / ".env"
-    if not env_file.exists():
-        return None
-    for line in env_file.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    for env_file in (_get_api_dir() / ".env", _get_monorepo_root() / ".env"):
+        if not env_file.is_file():
             continue
-        key, value = line.split("=", 1)
-        if key.strip() == "DATABASE_URL":
-            return value.strip().strip('"').strip("'")
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip() == "DATABASE_URL":
+                return value.strip().strip('"').strip("'")
     return None
 
 
