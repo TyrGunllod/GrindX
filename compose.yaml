@@ -29,11 +29,11 @@ services:
     container_name: grindx-api-sqlserver
     user: "1001:1001"
     network_mode: "container:grindx-frontend"
-    env_file: ./.env.sqlserver
+    env_file: ./.env
     environment:
       - PYTHONPATH=/app:/app/packages
     volumes:
-      - ./.env.sqlserver:/app/.env:z
+      - ./.env:/app/.env:z
       - ./packages:/app/packages:z
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -48,12 +48,12 @@ services:
     container_name: grindx-api-postgres
     user: "1001:1001"
     network_mode: "container:grindx-frontend"
-    env_file: ./.env.postgres
+    env_file: ./.env
     environment:
       - PYTHONPATH=/app:/app/packages
       - IMPORT_AUTO_RESTART=true
     volumes:
-      - ./.env.postgres:/app/.env:z
+      - ./.env:/app/.env:z
       - ./packages:/app/packages:z
       - ${HOME:-.}/Containers/volumes/grindx/api-postgres/uploads:/app/uploads:z
     healthcheck:
