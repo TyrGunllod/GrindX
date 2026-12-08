@@ -2,6 +2,7 @@
 Fixtures compartilhadas para testes da api-sqlserver.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -10,6 +11,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+# Não herda o banco real do .env da raiz
+os.environ.setdefault("DB_URL_OVERRIDE", "sqlite:///:memory:")
+os.environ.setdefault(
+    "SECRET_KEY", "test-secret-key-for-unit-tests-only-change-in-production"
+)
 
 _packages_dir = str(Path(__file__).resolve().parent.parent.parent)
 if _packages_dir not in sys.path:
