@@ -4,7 +4,7 @@
 
 **Goal:** Um único `.env` na raiz do monorepo, lido pelas três APIs e pelo `compose.yaml`, substituindo os 3 `.env` por app e os `.env.postgres`/`.env.sqlserver`.
 
-**Architecture:** Cada `Settings` declara `env_file=(".env", <raiz>/.env)`. O pydantic-settings carrega os arquivos na ordem e **o último vence** (verificado empiricamente com pydantic-settings 2.14.1), então a raiz sempre ganha em dev e, dentro do container (`/app/app/core/config.py`), o `.env` do CWD (`/app/.env`) é montado e a raiz inexistente (`/.env`) é ignorada. `.env.example` fica na raiz; `.gitignore` já ignora `.env`.
+**Architecture:** Cada `Settings` declara `env_file=(".env", <raiz>/.env)`. O pydantic-settings carrega os arquivos na ordem e **o último vence** (verificado empiricamente com pydantic-settings 2.14.1), então a raiz sempre ganha em dev e, dentro do container (`/app/app/core/config.py`), o `.env` do CWD (`/app/.env`) é montado e a raiz inexistente (`/.env`) é ignorada. A raiz vem de `_env_root_for()`, que usa `parents[4]` no monorepo e cai na raiz do filesystem quando a árvore tem só 4 níveis (imagem). `.env.example` fica na raiz; `.gitignore` já ignora `.env`.
 
 **Tech Stack:** Python 3.13, pydantic-settings 2.14, FastAPI, pytest, Podman Compose.
 
