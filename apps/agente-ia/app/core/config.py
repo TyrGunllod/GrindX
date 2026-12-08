@@ -4,10 +4,15 @@ Configuração da API do Agente de IA via variáveis de ambiente.
 Usa pydantic-settings para validação e tipagem segura.
 """
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Constante de modulo para compatibilidade com semantic-release version_variable
 APP_VERSION = "0.1.0"
+
+# Raiz do monorepo: config.py -> core -> app -> agente-ia -> apps -> raiz
+_ENV_ROOT = Path(__file__).resolve().parents[4]
 
 
 class Settings(BaseSettings):
@@ -96,7 +101,8 @@ class Settings(BaseSettings):
         return ["'self'", "http://localhost:8003", "https://localhost:8003"]
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # .env da raiz vence o .env local; no container a raiz resolve para / e é ignorada
+        env_file=(".env", _ENV_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",

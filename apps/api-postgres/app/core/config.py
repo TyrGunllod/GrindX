@@ -15,6 +15,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Constante de modulo para compatibilidade com semantic-release version_variable
 APP_VERSION = "1.88.1"
 
+# Raiz do monorepo: config.py -> core -> app -> api-postgres -> apps -> raiz
+_ENV_ROOT = Path(__file__).resolve().parents[4]
+
 
 class Settings(BaseSettings):
     """Configurações da API PostgreSQL carregadas do .env."""
@@ -181,7 +184,8 @@ class Settings(BaseSettings):
         return list(dict.fromkeys(srcs))
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # .env da raiz vence o .env local; no container a raiz resolve para / e é ignorada
+        env_file=(".env", _ENV_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",

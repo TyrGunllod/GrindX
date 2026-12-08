@@ -6,12 +6,16 @@ Usa pydantic-settings para validação e tipagem segura.
 
 import math
 from collections import Counter
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Constante de modulo para compatibilidade com semantic-release version_variable
 APP_VERSION = "1.88.1"
+
+# Raiz do monorepo: config.py -> core -> app -> api-sqlserver -> apps -> raiz
+_ENV_ROOT = Path(__file__).resolve().parents[4]
 
 
 class Settings(BaseSettings):
@@ -147,7 +151,8 @@ class Settings(BaseSettings):
         return srcs
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # .env da raiz vence o .env local; no container a raiz resolve para / e é ignorada
+        env_file=(".env", _ENV_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",  # Ignora variáveis extras no .env
