@@ -49,6 +49,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # Configurar variáveis de ambiente (na raiz do projeto)
+cd ../..
 copy .env.example .env
 ```
 
