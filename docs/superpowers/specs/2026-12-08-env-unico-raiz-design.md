@@ -73,7 +73,7 @@ Mesmo efeito, mais código, mais um ponto de import a manter em ordem, e o `pyda
 | `apps/agente-ia/app/core/config.py` | idem |
 | `apps/api-postgres/scripts/import_module.py` | `_get_database_url()`: além de `_get_api_dir()/".env"`, tentar `_get_monorepo_root()/".env"` (CLI em dev não roda de dentro de `apps/api-postgres`; em container `/app/.env` continua funcionando) |
 
-`_ROOT = Path(__file__).resolve().parents[4]` (config.py → `core`, `app`, `api-postgres`, `apps`, raiz).
+`_ROOT = _env_root_for(Path(__file__))` → `parents[4]` (`config.py` → `core`, `app`, `api-postgres`, `apps`, raiz). Na imagem a árvore é `/app/app/core/config.py` e só há 4 níveis, então a função cai em `parents[-1]` (`/`), onde `/.env` não existe e é ignorado.
 
 ### Configuração e containers
 
