@@ -4,7 +4,7 @@ services:
     container_name: postgres18
     restart: always
     env_file:
-      - ./.env.postgres
+      - ./.env
     ports:
       - "5432:5432"
     volumes:
