@@ -19,8 +19,12 @@ def dirs(tmp_path, monkeypatch):
 
 def test_uses_api_dir_env_when_present(dirs):
     api_dir, root_dir = dirs
-    (api_dir / ".env").write_text("DATABASE_URL=postgresql://from-api\n", encoding="utf-8")
-    (root_dir / ".env").write_text("DATABASE_URL=postgresql://from-root\n", encoding="utf-8")
+    (api_dir / ".env").write_text(
+        "DATABASE_URL=postgresql://from-api\n", encoding="utf-8"
+    )
+    (root_dir / ".env").write_text(
+        "DATABASE_URL=postgresql://from-root\n", encoding="utf-8"
+    )
 
     assert import_module._get_database_url() == "postgresql://from-api"
 
