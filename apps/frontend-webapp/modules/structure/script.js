@@ -243,11 +243,17 @@ class StructureController extends window.grindx.controllers.BaseController {
         const params = { nome, icone, ordem };
         if (parent_id) params.parent_id = parent_id;
         try {
-            await window.grindx.api.request(endpoint, { method, params });
-            await this.loadStructure();
-            this.toastSuccess('Aba salva com sucesso.');
-            this.closeModals();
-            window.parent.postMessage('sidebar-update', '*');
+            const btnSave = document.getElementById('btnSaveAba');
+            if (btnSave) btnSave.disabled = true;
+            try {
+                await window.grindx.api.request(endpoint, { method, params });
+                await this.loadStructure();
+                this.toastSuccess('Aba salva com sucesso.');
+                this.closeModals();
+                window.parent.postMessage('sidebar-update', '*');
+            } finally {
+                if (btnSave) btnSave.disabled = false;
+            }
         } catch (err) {
             this.toastError(err);
         }
@@ -335,14 +341,20 @@ class StructureController extends window.grindx.controllers.BaseController {
             const ordem = parseInt(this._val('modOrdem')) || 0;
             const icone = this._val('modIcone') || 'fas fa-cube';
             try {
-                await window.grindx.api.request(`/portal/modulos/${this.currentModuloId}`, {
-                    method: 'PUT',
-                    params: { nome, aba_id: abaId, role_minima: roleMinima, ordem, icone }
-                });
-                await this.loadStructure();
-                this.toastSuccess('Módulo salvo com sucesso.');
-                this.closeModals();
-                window.parent.postMessage('sidebar-update', '*');
+                const btnSave = document.getElementById('btnSaveModulo');
+                if (btnSave) btnSave.disabled = true;
+                try {
+                    await window.grindx.api.request(`/portal/modulos/${this.currentModuloId}`, {
+                        method: 'PUT',
+                        params: { nome, aba_id: abaId, role_minima: roleMinima, ordem, icone }
+                    });
+                    await this.loadStructure();
+                    this.toastSuccess('Módulo salvo com sucesso.');
+                    this.closeModals();
+                    window.parent.postMessage('sidebar-update', '*');
+                } finally {
+                    if (btnSave) btnSave.disabled = false;
+                }
             } catch (err) {
                 this.toastError(err);
             }
@@ -360,14 +372,20 @@ class StructureController extends window.grindx.controllers.BaseController {
         const ordem = parseInt(this._val('modOrdem')) || 0;
 
         try {
-            await window.grindx.api.request('/portal/modulos', {
-                method: 'POST',
-                params: { nome, slug, url: moduleUrl, icone, aba_id: abaId, role_minima: roleMinima, ordem }
-            });
-            await this.loadStructure();
-            this.toastSuccess('Módulo criado com sucesso.');
-            this.closeModals();
-            window.parent.postMessage('sidebar-update', '*');
+            const btnSave = document.getElementById('btnSaveModulo');
+            if (btnSave) btnSave.disabled = true;
+            try {
+                await window.grindx.api.request('/portal/modulos', {
+                    method: 'POST',
+                    params: { nome, slug, url: moduleUrl, icone, aba_id: abaId, role_minima: roleMinima, ordem }
+                });
+                await this.loadStructure();
+                this.toastSuccess('Módulo criado com sucesso.');
+                this.closeModals();
+                window.parent.postMessage('sidebar-update', '*');
+            } finally {
+                if (btnSave) btnSave.disabled = false;
+            }
         } catch (err) {
             this.toastError(err);
         }

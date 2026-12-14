@@ -304,7 +304,6 @@ class DashboardController extends window.grindx.controllers.BaseController {
             dropdown.style.top = (rect.bottom + 6) + 'px';
             dropdown.style.left = left + 'px';
         };
-
         groups.forEach(group => {
             const trigger = group.querySelector('.nav-group-trigger');
             const dropdown = group.querySelector('.nav-dropdown');
@@ -333,13 +332,19 @@ class DashboardController extends window.grindx.controllers.BaseController {
             }));
         });
 
-        document.addEventListener('click', () => {
-            groups.forEach(g => {
-                g.classList.remove('open');
-                const t = g.querySelector('.nav-group-trigger');
-                if (t) t.setAttribute('aria-expanded', 'false');
+        // Registrado uma única vez: renderTopbarNav roda a cada re-render e
+        // o addEventListener acumularia listeners no document. Grupos são
+        // reconsultados na hora do clique (a NodeList do bind fica stale).
+        if (!this._topbarDocumentClickBound) {
+            this._topbarDocumentClickBound = true;
+            document.addEventListener('click', () => {
+                document.querySelectorAll('.nav-group-topbar').forEach(g => {
+                    g.classList.remove('open');
+                    const t = g.querySelector('.nav-group-trigger');
+                    if (t) t.setAttribute('aria-expanded', 'false');
+                });
             });
-        });
+        }
     }
 
     _bindTopbarNavClicks() {

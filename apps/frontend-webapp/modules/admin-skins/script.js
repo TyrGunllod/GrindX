@@ -739,6 +739,9 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             },
         };
 
+        const btnSaveSkin = document.getElementById('btnSaveSkin');
+        if (btnSaveSkin) btnSaveSkin.disabled = true;
+
         try {
             const savedSkin = this.editingSkinId
                 ? await window.grindx.api.put(`/themes/${this.editingSkinId}`, data)
@@ -773,6 +776,8 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
         } catch (e) {
             console.error('Erro ao salvar skin:', e);
             this.toastError(e);
+        } finally {
+            if (btnSaveSkin) btnSaveSkin.disabled = false;
         }
     }
 

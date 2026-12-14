@@ -348,6 +348,8 @@ class MensagensController extends window.grindx.controllers.BaseController {
             this.toastWarning('Preencha título e texto.');
             return;
         }
+        const btnEnviar = document.getElementById('enviarMensagemBtn');
+        if (btnEnviar) btnEnviar.disabled = true;
         try {
             if (broadcast) {
                 const data = await window.grindx.api.post('/mensagens/broadcast', {
@@ -381,6 +383,8 @@ class MensagensController extends window.grindx.controllers.BaseController {
             await this.loadLista();
         } catch (err) {
             this.toastError(err);
+        } finally {
+            if (btnEnviar) btnEnviar.disabled = false;
         }
     }
 

@@ -382,6 +382,9 @@ class AdminsController extends window.grindx.controllers.BaseController {
         const password = getVal('userPassword');
         if (password) formData.password = password;
 
+        const btnSave = document.getElementById('btnSave');
+        if (btnSave) btnSave.disabled = true;
+
         try {
             if (this.currentUserId) {
                 const updatedUser = await window.grindx.api.put(`/usuarios/${this.currentUserId}`, formData);
@@ -398,6 +401,8 @@ class AdminsController extends window.grindx.controllers.BaseController {
         } catch (err) {
             const msg = err.message || err.detail || 'Erro ao salvar administrador.';
             this.showToast(msg, 'error');
+        } finally {
+            if (btnSave) btnSave.disabled = false;
         }
     }
 

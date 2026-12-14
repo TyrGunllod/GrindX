@@ -411,6 +411,9 @@ class UsersController extends window.grindx.controllers.BaseController {
         const password = getVal('userPassword');
         if (password) formData.password = password;
 
+        const btnSave = document.getElementById('btnSave');
+        if (btnSave) btnSave.disabled = true;
+
         try {
             if (this.currentUserId) {
                 const updatedUser = await window.grindx.api.put(`/usuarios/${this.currentUserId}`, formData);
@@ -426,6 +429,8 @@ class UsersController extends window.grindx.controllers.BaseController {
             this.renderTableOrEmpty();
         } catch (err) {
             this.handleSaveError(err);
+        } finally {
+            if (btnSave) btnSave.disabled = false;
         }
     }
 
