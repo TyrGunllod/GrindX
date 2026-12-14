@@ -9,8 +9,10 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from shared.exceptions.base import CredenciaisInvalidasError
-from shared.security.jwt import gerar_hash_senha, verificar_senha
+from shared.exceptions.base import CredenciaisInvalidasError, TokenInvalidoError
+from shared.security.jwt import criar_jwt, gerar_hash_senha, verificar_jwt, verificar_senha
+
+from app.core.config import settings
 
 from app.auth.service import AuthService
 from app.modules.iam.models.usuario import Usuario
@@ -239,3 +241,50 @@ class TestApplyTempPassword:
             service.apply_temp_password("testuser", temp_password)
 
         assert "expirada" in str(exc_info.value).lower()
+
+
+class TestTokenTypeClaim:
+    """Access e refresh token devem ter claims de tipo distintos e verificados."""
+
+    def _criar_usuario(self, db_session) -> Usuario:
+        usuario = Usuario(
+            username="testuser",
+            email="test@example.com",
+            nome_completo="Test User",
+            senha_hash=gerar_hash_senha("oldpassword"),
+            role="leitura",
+        )
+        db_session.add(usuario)
+        db_session.commit()
+        return usuario
+
+    def test_access_and_refresh_have_distinct_type(self, db_session):
+        self._criar_usuario(db_session)
+        service = AuthService(db_session)
+        tokens = service.autenticar("testuser", "oldpassword")
+        access = verificar_jwt(tokens.access_token, settings.SECRET_KEY)
+        refresh = verificar_jwt(tokens.refresh_token, settings.SECRET_KEY)
+        assert access.type == "access"
+        assert refresh.type == "refresh"
+
+    def test_refresh_rejects_access_token(self, db_session):
+        self._criar_usuario(db_session)
+        service = AuthService(db_session)
+        tokens = service.autenticar("testuser", "oldpassword")
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(tokens.access_token)
+
+    def test_token_without_type_rejected_everywhere(self, db_session):
+        usuario = self._criar_usuario(db_session)
+        legacy = criar_jwt(
+            payload={
+                "sub": str(usuario.id),
+                "role": usuario.role,
+                "company_id": None,
+            },
+            secret_key=settings.SECRET_KEY,
+            expira_em=timedelta(minutes=30),
+        )
+        service = AuthService(db_session)
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(legacy)

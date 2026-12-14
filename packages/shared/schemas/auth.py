@@ -51,4 +51,6 @@ class TokenPayload(BaseModel):
     sub: str = Field(..., description="ID do usuário (subject)")
     role: str = Field(..., description="Role do usuário")
     company_id: int | None = Field(default=None, description="ID da empresa do usuário")
+    type: str | None = Field(default=None, description="Tipo do token: access ou refresh")
+    jti: str | None = Field(default=None, description="Identificador único do token")
     exp: int | None = Field(default=None, description="Timestamp de expiração")

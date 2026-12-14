@@ -7,6 +7,7 @@ e realizar refresh de tokens. Toda a persistência está no PostgreSQL.
 
 import secrets
 import string
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import structlog
@@ -14,6 +15,7 @@ from shared.exceptions.base import (
     ConflictError,
     CredenciaisInvalidasError,
     NotFoundError,
+    TokenInvalidoError,
 )
 from shared.schemas.auth import TokenResponse
 from shared.security.jwt import (
@@ -124,6 +126,8 @@ class AuthService:
             CredenciaisInvalidasError: Se o usuário não existir mais.
         """
         payload = verificar_jwt(refresh_token, settings.SECRET_KEY)
+        if payload.type != "refresh":
+            raise TokenInvalidoError()
 
         usuario = self.usuario_repo.buscar_por_id(int(payload.sub))
         if not usuario or not usuario.ativo:
@@ -372,6 +376,8 @@ class AuthService:
             "sub": str(usuario.id),
             "role": usuario.role,
             "company_id": usuario.empresa_id,
+            "type": "access",
+            "jti": uuid.uuid4().hex,
         }
 
         access_token = criar_jwt(
@@ -379,6 +385,7 @@ class AuthService:
             secret_key=settings.SECRET_KEY,
             expira_em=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         )
+        payload["type"] = "refresh"
         refresh_token = criar_jwt(
             payload=payload,
             secret_key=settings.SECRET_KEY,
