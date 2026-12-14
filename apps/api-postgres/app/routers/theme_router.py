@@ -347,9 +347,9 @@ def delete_theme(
     service: ThemeService = Depends(_get_theme_service),
 ) -> None:
     """Deleta um tema."""
-    _require_company_id(current_user)
+    company_id = _require_company_id(current_user)
     try:
-        service.delete_theme(theme_id)
+        service.delete_theme(theme_id, company_id=company_id)
     except NotFoundError:
         raise HTTPException(status_code=404, detail="Tema não encontrado")
     except ConflictError as e:

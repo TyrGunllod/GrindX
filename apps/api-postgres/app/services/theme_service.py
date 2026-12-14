@@ -148,11 +148,11 @@ class ThemeService:
         logger.info("Tema ativado", theme_id=theme.id, company_id=company_id)
         return self._to_dict(theme)
 
-    def delete_theme(self, theme_id: int) -> None:
-        """Deleta um tema."""
+    def delete_theme(self, theme_id: int, company_id: int) -> None:
+        """Deleta um tema da empresa informada."""
         theme = self.repo.find_by_id(theme_id)
-        if theme is None:
-            raise NotFoundError(f"Tema {theme_id} não encontrado")
+        if theme is None or theme.company_id != company_id:
+            raise NotFoundError(resource="Theme", identifier=theme_id)
 
         theme_snapshot = self._to_dict(theme)
 

@@ -1,7 +1,7 @@
 """Testes unitários para ThemeService."""
 
 import pytest
-from shared.exceptions.base import ConflictError
+from shared.exceptions.base import ConflictError, NotFoundError
 from sqlalchemy.orm import Session
 
 from app.models.empresa import Empresa
@@ -48,6 +48,49 @@ def test_get_active_theme(theme_service: ThemeService, empresa: Empresa):
     assert result is not None
     assert result["name"] == "Test Theme"
     assert result["colors"]["--skin-primary"] == "#00ff00"
+
+
+class TestDeleteThemeCompanyScope:
+    """Delete de tema deve ser limitado à empresa do chamador."""
+
+    def test_delete_theme_from_other_company_raises_404(
+        self, theme_service: ThemeService, db_session: Session
+    ):
+        emp_a = Empresa(nome="Empresa A", dominio="a.com")
+        emp_b = Empresa(nome="Empresa B", dominio="b.com")
+        db_session.add_all([emp_a, emp_b])
+        db_session.commit()
+
+        tema_b = CompanyTheme(
+            company_id=emp_b.id,
+            name="Tema B",
+            is_active=False,
+            colors={"--skin-primary": "#0000ff"},
+            icon_library="fontawesome",
+        )
+        db_session.add(tema_b)
+        db_session.commit()
+
+        with pytest.raises(NotFoundError):
+            theme_service.delete_theme(tema_b.id, company_id=emp_a.id)
+
+    def test_delete_own_theme_works(
+        self, theme_service: ThemeService, empresa: Empresa, db_session: Session
+    ):
+        tema = CompanyTheme(
+            company_id=empresa.id,
+            name="Tema A",
+            is_active=False,
+            colors={"--skin-primary": "#00ff00"},
+            icon_library="fontawesome",
+        )
+        db_session.add(tema)
+        db_session.commit()
+
+        theme_service.delete_theme(tema.id, company_id=empresa.id)
+        assert (
+            db_session.query(CompanyTheme).filter_by(id=tema.id).count() == 0
+        )
 
 
 def test_create_theme(theme_service: ThemeService, empresa: Empresa):
@@ -103,7 +146,7 @@ def test_delete_active_theme_raises(theme_service: ThemeService, empresa: Empres
     theme_service.activate_theme(created["id"], empresa.id)
 
     with pytest.raises(ConflictError):
-        theme_service.delete_theme(created["id"])
+        theme_service.delete_theme(created["id"], company_id=empresa.id)
 
 
 def test_list_themes(theme_service: ThemeService, empresa: Empresa):
@@ -217,7 +260,7 @@ def test_delete_theme_logs_history(
     with patch.object(
         theme_service, "_log_history", side_effect=_capture_log, autospec=False
     ):
-        theme_service.delete_theme(created["id"])
+        theme_service.delete_theme(created["id"], company_id=empresa.id)
 
     assert captured.get("action") == "deleted"
     assert captured.get("theme_snapshot") is not None
