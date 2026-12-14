@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.89.2 (2026-12-14)
+
+### Bug Fixes
+
+- **importer**: Chain new module migrations from current db revision
+  ([`737a5aa`](https://github.com/TyrGunllod/GrindX/commit/737a5aaeea2ef5ce6d2e6214f2d80f6dcc30833f))
+
+
 ## v1.89.1 (2026-12-01)
 
 ### Bug Fixes
