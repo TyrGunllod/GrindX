@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.empresa import Empresa
 from app.models.theme import CompanyTheme
+from app.models.theme_history import ThemeHistory
 from app.repositories.theme_repository import ThemeRepository
 from app.services.theme_service import ThemeService
 
@@ -166,15 +167,9 @@ def test_create_theme_logs_history(
     theme_service: ThemeService, empresa: Empresa, db_session: Session
 ):
     """Testa que criar tema registra histórico."""
-    from unittest.mock import MagicMock, patch
-
-    mock_session = MagicMock(wraps=db_session)
-    mock_session.close = MagicMock()
-
-    with patch("app.database.SessionLocal", return_value=mock_session):
-        theme_service.create_theme(
-            company_id=empresa.id, name="History Test", icon_library="fontawesome"
-        )
+    theme_service.create_theme(
+        company_id=empresa.id, name="History Test", icon_library="fontawesome"
+    )
 
     from app.models.theme_history import ThemeHistory
 
@@ -188,18 +183,12 @@ def test_update_theme_logs_history(
     theme_service: ThemeService, empresa: Empresa, db_session: Session
 ):
     """Testa que atualizar tema registra histórico com snapshot anterior."""
-    from unittest.mock import MagicMock, patch
-
-    mock_session = MagicMock(wraps=db_session)
-    mock_session.close = MagicMock()
-
     from app.models.theme_history import ThemeHistory
 
-    with patch("app.database.SessionLocal", return_value=mock_session):
-        created = theme_service.create_theme(
-            company_id=empresa.id, name="Old", icon_library="fontawesome"
-        )
-        theme_service.update_theme(created["id"], company_id=empresa.id, name="New")
+    created = theme_service.create_theme(
+        company_id=empresa.id, name="Old", icon_library="fontawesome"
+    )
+    theme_service.update_theme(created["id"], company_id=empresa.id, name="New")
 
     history = db_session.query(ThemeHistory).filter_by(action="updated").first()
     assert history is not None
@@ -215,18 +204,12 @@ def test_activate_theme_logs_history(
     theme_service: ThemeService, empresa: Empresa, db_session: Session
 ):
     """Testa que ativar tema registra histórico."""
-    from unittest.mock import MagicMock, patch
-
-    mock_session = MagicMock(wraps=db_session)
-    mock_session.close = MagicMock()
-
     from app.models.theme_history import ThemeHistory
 
-    with patch("app.database.SessionLocal", return_value=mock_session):
-        created = theme_service.create_theme(
-            company_id=empresa.id, name="Activate Test", icon_library="fontawesome"
-        )
-        theme_service.activate_theme(created["id"], empresa.id)
+    created = theme_service.create_theme(
+        company_id=empresa.id, name="Activate Test", icon_library="fontawesome"
+    )
+    theme_service.activate_theme(created["id"], empresa.id)
 
     history = db_session.query(ThemeHistory).filter_by(action="activated").first()
     assert history is not None
@@ -237,34 +220,23 @@ def test_delete_theme_logs_history(
     theme_service: ThemeService, empresa: Empresa, db_session: Session
 ):
     """Testa que deletar tema registra histórico com snapshot completo."""
-    from unittest.mock import patch
-
     created = theme_service.create_theme(
         company_id=empresa.id, name="Delete Test", icon_library="fontawesome"
     )
 
-    # Patch _log_history to capture the call arguments
-    captured = {}
-    original_log = theme_service._log_history
+    theme_service.delete_theme(created["id"], company_id=empresa.id)
 
-    def _capture_log(**kwargs):
-        captured.update(kwargs)
-        # Still call the real method via mocked SessionLocal
-        from unittest.mock import MagicMock
+    from app.models.theme_history import ThemeHistory
 
-        mock_session = MagicMock(wraps=db_session)
-        mock_session.close = MagicMock()
-        with patch("app.database.SessionLocal", return_value=mock_session):
-            original_log(**kwargs)
-
-    with patch.object(
-        theme_service, "_log_history", side_effect=_capture_log, autospec=False
-    ):
-        theme_service.delete_theme(created["id"], company_id=empresa.id)
-
-    assert captured.get("action") == "deleted"
-    assert captured.get("theme_snapshot") is not None
-    assert captured["theme_snapshot"]["name"] == "Delete Test"
+    history = (
+        db_session.query(ThemeHistory)
+        .filter_by(company_id=empresa.id, action="deleted")
+        .first()
+    )
+    assert history is not None
+    assert history.theme_id is None  # FK SET NULL: sobrevive ao tema deletado
+    assert history.theme_snapshot is not None
+    assert history.theme_snapshot["name"] == "Delete Test"
 
 
 def test_create_theme_with_layout_mode(theme_service: ThemeService, empresa: Empresa):
@@ -302,3 +274,62 @@ def test_update_theme_layout_mode(theme_service: ThemeService, empresa: Empresa)
         created["id"], company_id=empresa.id, layout_mode="sidebar"
     )
     assert updated["layout_mode"] == "sidebar"
+
+class TestAtomicThemeHistory:
+    """Histórico de tema na mesma transação do write (sem sessão ad-hoc)."""
+
+    def test_history_uses_request_session(
+        self, theme_service: ThemeService, empresa: Empresa, db_session: Session
+    ):
+        theme_service.create_theme(
+            company_id=empresa.id, name="Atomic", icon_library="fontawesome"
+        )
+        rows = db_session.query(ThemeHistory).all()
+        assert len(rows) == 1
+        assert rows[0].action == "created"
+
+    def test_history_logged_after_delete(
+        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
+    ):
+        tema = CompanyTheme(
+            company_id=empresa.id,
+            name="Ordem Delete",
+            is_active=False,
+            colors={"--skin-primary": "#00ff00"},
+            icon_library="fontawesome",
+        )
+        db_session.add(tema)
+        db_session.commit()
+
+        order: list[str] = []
+        monkeypatch.setattr(
+            theme_service.repo, "delete", lambda tid: order.append("delete")
+        )
+        monkeypatch.setattr(
+            theme_service, "_log_history", lambda **kw: order.append("log")
+        )
+        theme_service.delete_theme(tema.id, company_id=empresa.id)
+        assert order == ["delete", "log"]
+
+    def test_delete_failure_leaves_no_history(
+        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
+    ):
+        tema = CompanyTheme(
+            company_id=empresa.id,
+            name="Falha Delete",
+            is_active=False,
+            colors={"--skin-primary": "#00ff00"},
+            icon_library="fontawesome",
+        )
+        db_session.add(tema)
+        db_session.commit()
+
+        def broken_delete(tid):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(theme_service.repo, "delete", broken_delete)
+        with pytest.raises(RuntimeError):
+            theme_service.delete_theme(tema.id, company_id=empresa.id)
+
+        # Nada de histórico na sessão da request (e o erro não foi engolido)
+        assert db_session.query(ThemeHistory).count() == 0

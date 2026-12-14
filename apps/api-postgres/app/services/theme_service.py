@@ -75,13 +75,14 @@ class ThemeService:
         )
         theme = self.repo.create(theme)
 
-        # Log creation to history
+        # Log creation to history (mesma transação; service comita uma vez)
         self._log_history(
             theme_id=theme.id,
             company_id=theme.company_id,
             action="created",
             theme_snapshot=self._snapshot_dict(theme),
         )
+        self.repo.db.commit()
 
         self._save_snapshot_file(theme)
 
@@ -129,6 +130,7 @@ class ThemeService:
             theme_snapshot=self._snapshot_dict(theme),
             changes=changes if changes else None,
         )
+        self.repo.db.commit()
 
         logger.info("Tema atualizado", theme_id=theme.id)
         return self._to_dict(theme)
@@ -144,6 +146,7 @@ class ThemeService:
             action="activated",
             theme_snapshot=self._to_dict(theme),
         )
+        self.repo.db.commit()
 
         logger.info("Tema ativado", theme_id=theme.id, company_id=company_id)
         return self._to_dict(theme)
@@ -156,15 +159,16 @@ class ThemeService:
 
         theme_snapshot = self._to_dict(theme)
 
-        # Log deletion to history BEFORE deleting (FK constraint)
+        # Delete primeiro, histórico depois — mesma transação, commit único.
+        # theme_id=NULL: o FK é SET NULL, o histórico "deleted" sobrevive.
+        self.repo.delete(theme_id)
         self._log_history(
-            theme_id=theme_id,
+            theme_id=None,
             company_id=theme.company_id,
             action="deleted",
             theme_snapshot=theme_snapshot,
         )
-
-        self.repo.delete(theme_id)
+        self.repo.db.commit()
 
         logger.info("Tema deletado", theme_id=theme_id)
 
@@ -253,60 +257,45 @@ class ThemeService:
             changes: Diff of changes (for updates)
             performed_by: User ID who performed the action
         """
-        # This would typically be done via a repository, but for simplicity
-        # we'll add it directly here. In a real implementation, you'd want
-        # to inject a ThemeHistoryRepository.
-        from app.database import SessionLocal
-
-        db = SessionLocal()
-        try:
-            history_entry = ThemeHistory(
-                theme_id=theme_id,
-                company_id=company_id,
-                action=action,
-                performed_by=performed_by,
-                theme_snapshot=theme_snapshot,
-                changes=changes,
-            )
-            db.add(history_entry)
-            db.commit()
-        except Exception as e:
-            db.rollback()
-            logger.error("Failed to log theme history", error=str(e))
-        finally:
-            db.close()
+        # Mesma sessão da request: o histórico entra na transação do write
+        # e o service comita uma única vez. Falha aqui derruba o write inteiro
+        # (nada de engolir erro — histórico não some em silêncio).
+        history_entry = ThemeHistory(
+            theme_id=theme_id,
+            company_id=company_id,
+            action=action,
+            performed_by=performed_by,
+            theme_snapshot=theme_snapshot,
+            changes=changes,
+        )
+        self.repo.db.add(history_entry)
+        self.repo.db.flush()
 
     def get_theme_history(self, theme_id: int, company_id: int) -> list[dict]:
         """Get history of changes for a theme."""
-        from app.database import SessionLocal
+        # Verify theme belongs to company
+        theme = self.repo.find_by_id(theme_id)
+        if theme is None or theme.company_id != company_id:
+            return []
 
-        db = SessionLocal()
-        try:
-            # Verify theme belongs to company
-            theme = self.repo.find_by_id(theme_id)
-            if theme is None or theme.company_id != company_id:
-                return []
+        # Query history entries
+        history_entries = (
+            self.repo.db.query(ThemeHistory)
+            .filter(ThemeHistory.theme_id == theme_id)
+            .order_by(ThemeHistory.criado_em.desc())
+            .all()
+        )
 
-            # Query history entries
-            history_entries = (
-                db.query(ThemeHistory)
-                .filter(ThemeHistory.theme_id == theme_id)
-                .order_by(ThemeHistory.criado_em.desc())
-                .all()
-            )
-
-            return [
-                {
-                    "id": entry.id,
-                    "theme_id": entry.theme_id,
-                    "company_id": entry.company_id,
-                    "action": entry.action,
-                    "performed_by": entry.performed_by,
-                    "theme_snapshot": entry.theme_snapshot,
-                    "changes": entry.changes,
-                    "criado_em": entry.criado_em,
-                }
-                for entry in history_entries
-            ]
-        finally:
-            db.close()
+        return [
+            {
+                "id": entry.id,
+                "theme_id": entry.theme_id,
+                "company_id": entry.company_id,
+                "action": entry.action,
+                "performed_by": entry.performed_by,
+                "theme_snapshot": entry.theme_snapshot,
+                "changes": entry.changes,
+                "criado_em": entry.criado_em,
+            }
+            for entry in history_entries
+        ]
