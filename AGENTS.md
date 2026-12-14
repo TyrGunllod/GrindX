@@ -130,7 +130,7 @@ raise CredenciaisInvalidasError()
 - **SECRET_KEY**: validada com entropia Shannon (mín. 3.5 bits/caractere) via Pydantic
 - **CORS**: modo strict em produção (nunca `*`); `CORS_ORIGINS` lida como string JSON
 - **DEV_NETWORK_IP**: adiciona IP local ao CORS dev e CSP `connect-src`
-- **Rate limiting**: SlowAPI com chaves duplas (IP anônimo / user_id autenticado)
+- **Rate limiting**: limits/SlowAPI com chaves duplas (IP anônimo / user_id autenticado) + janela própria para `POST /v1/auth/token` (`LOGIN_RATE_LIMIT_REQUESTS`, default 5/min). `X-Forwarded-For` só é honrado com `TRUST_PROXY_HEADERS=true` (produção atrás do nginx)
 
 ## Performance Gotchas
 

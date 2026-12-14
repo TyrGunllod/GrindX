@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     # --- Rate Limiting ---
     RATE_LIMIT_REQUESTS: int = 100
     RATE_LIMIT_WINDOW_SECONDS: int = 60
+    LOGIN_RATE_LIMIT_REQUESTS: int = 5
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    TRUST_PROXY_HEADERS: bool = False
 
     @property
     def is_production(self) -> bool:
