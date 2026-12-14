@@ -11,7 +11,7 @@ class AuditoriaController extends window.grindx.controllers.BaseController {
 
         this.logsTable = new window.grindx.components.DataTable('logsBody', [
             { dataLabel: 'Data', render: (l) => this.formatDate(l.criado_em) },
-            { className: 'hide-mobile', dataLabel: 'Usuário', render: (l) => (l.user_id ? (l.usuario_nome_completo || l.usuario_username || `#${l.user_id}`) : '—') },
+            { className: 'hide-mobile', dataLabel: 'Usuário', render: (l) => (l.user_id ? window.grindx.escapeHtml(l.usuario_nome_completo || l.usuario_username || `#${l.user_id}`) : '—') },
             { dataLabel: 'Entidade', render: (l) => this.formatEntidade(l) },
             {
                 dataLabel: 'Ação',
@@ -138,12 +138,13 @@ class AuditoriaController extends window.grindx.controllers.BaseController {
     }
 
     formatEntidade(log) {
-        return log.entidade_id ? `${log.entidade} #${log.entidade_id}` : log.entidade;
+        const entidade = window.grindx.escapeHtml(log.entidade);
+        return log.entidade_id ? `${entidade} #${log.entidade_id}` : entidade;
     }
 
     formatCampos(campos) {
         if (!campos || campos.length === 0) return '—';
-        const badges = campos.map((c) => `<span class="campo-badge">${c}</span>`).join(' ');
+        const badges = campos.map((c) => `<span class="campo-badge">${window.grindx.escapeHtml(c)}</span>`).join(' ');
         return `<div class="campos-list">${badges}</div>`;
     }
 
