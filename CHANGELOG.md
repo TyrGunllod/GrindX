@@ -2,6 +2,63 @@
 
 <!-- version list -->
 
+## v1.90.0 (2026-12-14)
+
+### Bug Fixes
+
+- **config**: Keep APIs booting inside the container
+  ([`f12d54a`](https://github.com/TyrGunllod/GrindX/commit/f12d54a773ef394bc1ccc5c12c9f5f99c885e638))
+
+- **dev**: Launch dev-all through scripts and clear portproxy conflicts
+  ([`9cf8e35`](https://github.com/TyrGunllod/GrindX/commit/9cf8e35bec75746b7e9500e62cb234f24702971d))
+
+- **importer**: Resolve DATABASE_URL from the root .env
+  ([`84a6206`](https://github.com/TyrGunllod/GrindX/commit/84a620658fd86bf16c7510b7bfe1b5e6c03de724))
+
+### Chores
+
+- **compose**: Use the single root .env
+  ([`b116d9d`](https://github.com/TyrGunllod/GrindX/commit/b116d9d6148ff6b25d3fb89682ea4590cae278ac))
+
+- **config**: Single root .env.example
+  ([`7fe6829`](https://github.com/TyrGunllod/GrindX/commit/7fe682934d302f752c2d7f9c0d7538b209f4b8aa))
+
+### Code Style
+
+- Ruff format importer env test
+  ([`6c3f1ab`](https://github.com/TyrGunllod/GrindX/commit/6c3f1ab2ec599513ba7f5bb0b0e0289fe60aac91))
+
+### Documentation
+
+- Document the single root .env
+  ([`f6856d9`](https://github.com/TyrGunllod/GrindX/commit/f6856d98fa89251d1e41b960131e8b8c4e03e2e8))
+
+- Fix single-env setup path, prod block and \$ escaping
+  ([`307fc3a`](https://github.com/TyrGunllod/GrindX/commit/307fc3a692afe099eaff8252a6f417b2277046e7))
+
+- Record the container guard in spec and plan
+  ([`6f14889`](https://github.com/TyrGunllod/GrindX/commit/6f14889784bdeb02f3dfa85ce7624f0ecf7a787e))
+
+- Spec and plan for the single root .env
+  ([`aef638c`](https://github.com/TyrGunllod/GrindX/commit/aef638cfc2104cb17450b01526178fdfc1c072e9))
+
+- **config**: Refresh root env example sections and defaults
+  ([`a36b94e`](https://github.com/TyrGunllod/GrindX/commit/a36b94efcf0f9734d5b76e2a4d2cb820b89af017))
+
+### Features
+
+- **config**: Load single root .env in all APIs
+  ([`694c558`](https://github.com/TyrGunllod/GrindX/commit/694c558d9b0da917d6ec1ea5d963638d1cb79603))
+
+- **config**: Unify virtualenv at repository root
+  ([`dcef980`](https://github.com/TyrGunllod/GrindX/commit/dcef9801ede3943af968ea169bf0d9c73eb31bf4))
+
+### Testing
+
+- Keep API tests hermetic with the root .env
+  ([`b7d9335`](https://github.com/TyrGunllod/GrindX/commit/b7d9335d0528c24a166e3a62c537834c791e6228))
+
+
 ## v1.89.2 (2026-12-14)
 
 ### Bug Fixes

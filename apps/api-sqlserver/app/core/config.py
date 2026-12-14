@@ -12,7 +12,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Constante de modulo para compatibilidade com semantic-release version_variable
-APP_VERSION = "1.89.2"
+APP_VERSION = "1.90.0"
 
 
 def _env_root_for(config_file: Path) -> Path:
