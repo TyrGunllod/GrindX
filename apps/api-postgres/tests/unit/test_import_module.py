@@ -690,6 +690,19 @@ class TestCopyMigration:
             versions / "100_create.py"
         ).read_text(encoding="utf-8")
 
+    def test_novo_modulo_encadeia_na_revisao_atual_de_outro_modulo(self, migration_env):
+        api_dir, versions, import_dir = migration_env
+        _write_migration(
+            versions / "100_outro.py", "100", "023a4c5d6e7f", marker="outro_mod"
+        )
+        _write_source_migration(import_dir, "100_create.py")
+
+        _run_copy_migration(api_dir, import_dir, current_rev="100")
+
+        first = (versions / "101_create.py").read_text(encoding="utf-8")
+        assert 'revision: str = "101"' in first
+        assert 'down_revision: str | None = "100"' in first
+
 
 class TestSlugValidation:
     def test_zip_de_outro_modulo_falha_antes_da_copia(self, tmp_path):

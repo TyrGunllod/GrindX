@@ -593,7 +593,7 @@ def copy_migration(import_dir: Path) -> None:
             logger.info("Migration removida para reimport: %s", filepath.name)
         module_files = []
         applied_count = 0
-        chain_rev = native_rev
+        chain_rev = current_rev or native_rev
     elif module_files:
         # Revisão órfã: o banco aponta para algo que não existe mais nos arquivos.
         # Carimbar o head esconderia migrations não aplicadas — recusa a atualização.
