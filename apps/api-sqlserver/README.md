@@ -49,12 +49,13 @@ api-sqlserver/
 
 ## Configuração Local
 
-### 1. Ambiente Virtual
+### 1. Ambiente Virtual (único na raiz)
 
 ```powershell
+# Da raiz do monorepo
 python -m venv .venv
 .\.venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r apps/api-sqlserver/requirements.txt
 ```
 
 ### 2. Drivers

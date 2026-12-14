@@ -36,8 +36,8 @@ Estas regras causam falha de CI, bug sutil ou retrabalho quando ignoradas. Revis
 ## Developer Commands
 
 ```powershell
-make venv              # cria .venv e instala requirements das duas APIs
-make venv-agente       # cria .venv do agente-ia e instala deps (torch incluso)
+make venv              # cria .venv único na raiz e instala deps das três APIs (torch incluso)
+make venv-agente       # alias de make venv
 make dev-postgres      # uvicorn porta 8002 (Win: scripts/dev-postgres.ps1)
 make dev-sqlserver     # uvicorn porta 8001 (Win: scripts/dev-sqlserver.ps1)
 make dev-frontend      # http.server porta 8101 (Win: scripts/dev-frontend.ps1)

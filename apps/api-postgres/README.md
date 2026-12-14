@@ -56,12 +56,13 @@ api-postgres/
 
 ## Configuração Local
 
-### 1. Ambiente Virtual
+### 1. Ambiente Virtual (único na raiz)
 
 ```powershell
+# Da raiz do monorepo
 python -m venv .venv
 .\.venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r apps/api-postgres/requirements.txt
 ```
 
 ### 2. Variáveis de Ambiente
@@ -91,7 +92,7 @@ uvicorn app.main:app --reload --port 8002
 Os testes utilizam SQLite em memória para garantir isolamento e velocidade.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest
+..\..\.venv\Scripts\python.exe -m pytest
 ```
 
 ---

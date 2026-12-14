@@ -14,6 +14,7 @@
 ifeq ($(OS),Windows_NT)
     PY = python
     VENV_PY = .venv\Scripts\python
+    VENV_PY_APP = ..\..\.venv\Scripts\python
     SEP = ;
     PP_APP = set PYTHONPATH=../../packages&&
     PP_ROOT = set PYTHONPATH=apps/api-postgres$(SEP)apps/api-sqlserver$(SEP)packages&&
@@ -23,6 +24,7 @@ ifeq ($(OS),Windows_NT)
 else
     PY = python3
     VENV_PY = .venv/bin/python
+    VENV_PY_APP = ../../.venv/bin/python
     SEP = :
     PP_APP = PYTHONPATH=../../packages
     PP_ROOT = PYTHONPATH=apps/api-postgres:apps/api-sqlserver:packages
@@ -65,10 +67,10 @@ endif
 dev-agente:
 ifeq ($(OS),Windows_NT)
 	@echo "Iniciando Agente IA na porta 8003..."
-	cd apps/agente-ia && $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003
+	cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003
 else
 	@echo "Iniciando Agente IA na porta 8003..."
-	@nohup bash -c "cd apps/agente-ia && $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003" > agente-ia.log 2>&1 < /dev/null &
+	@nohup bash -c "cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003" > agente-ia.log 2>&1 < /dev/null &
 endif
 
 dev-https:
@@ -83,10 +85,10 @@ endif
 dev-all:
 ifeq ($(OS),Windows_NT)
 	@echo "Subindo todos os servicos GrindX..."
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-postgres; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8002'"
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-sqlserver; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8001'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-postgres; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8002'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-sqlserver; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8001'"
 	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd $(CURDIR); $(PY) -m http.server 8101 --directory apps/frontend-webapp --bind 0.0.0.0'"
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/agente-ia; .\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/agente-ia; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003'"
 	@echo "Acesse: http://localhost:8101"
 else
 	@echo "Subindo todos os servicos GrindX em background..."
@@ -125,21 +127,15 @@ endif
 # ==========================================
 
 venv:
-	@echo "=== Criando venv para api-postgres ==="
-	cd apps/api-postgres && $(PY) -m venv .venv
-	cd apps/api-postgres && $(VENV_PY) -m pip install --upgrade pip
-	cd apps/api-postgres && $(VENV_PY) -m pip install -r requirements.txt
-	@echo "=== Criando venv para api-sqlserver ==="
-	cd apps/api-sqlserver && $(PY) -m venv .venv
-	cd apps/api-sqlserver && $(VENV_PY) -m pip install --upgrade pip
-	cd apps/api-sqlserver && $(VENV_PY) -m pip install -r requirements.txt
-	@echo "Venus criados com sucesso!"
+	@echo "=== Criando venv unico na raiz ==="
+	$(PY) -m venv .venv
+	$(VENV_PY) -m pip install --upgrade pip
+	$(VENV_PY) -m pip install -r apps/api-postgres/requirements.txt
+	$(VENV_PY) -m pip install -r apps/api-sqlserver/requirements.txt
+	$(VENV_PY) -m pip install -r apps/agente-ia/requirements-dev.txt
+	@echo "Venv criado com sucesso!"
 
-venv-agente:
-	@echo "=== Criando venv para agente-ia ==="
-	cd apps/agente-ia && $(PY) -m venv .venv
-	cd apps/agente-ia && $(VENV_PY) -m pip install --upgrade pip
-	cd apps/agente-ia && $(VENV_PY) -m pip install -r requirements-dev.txt
+venv-agente: venv
 
 # ==========================================
 # Banco de Dados
@@ -147,11 +143,11 @@ venv-agente:
 
 migrate:
 	@echo "Rodando migracoes no PostgreSQL..."
-	cd apps/api-postgres && $(PP_APP) $(VENV_PY) manage_db.py upgrade heads
+	cd apps/api-postgres && $(PP_APP) $(VENV_PY_APP) manage_db.py upgrade heads
 
 seed:
 	@echo "Populando banco de dados inicial..."
-	cd apps/api-postgres && $(PP_APP) $(VENV_PY) seed.py
+	cd apps/api-postgres && $(PP_APP) $(VENV_PY_APP) seed.py
 
 # ==========================================
 # Testes
@@ -159,15 +155,15 @@ seed:
 
 test-postgres:
 	@echo "Executando testes da API Postgres..."
-	cd apps/api-postgres && $(PP_APP) $(VENV_PY) -m pytest tests/ -v --tb=short
+	cd apps/api-postgres && $(PP_APP) $(VENV_PY_APP) -m pytest tests/ -v --tb=short
 
 test-sqlserver:
 	@echo "Executando testes da API SQL Server..."
-	cd apps/api-sqlserver && $(PP_APP) $(VENV_PY) -m pytest tests/ -v --tb=short
+	cd apps/api-sqlserver && $(PP_APP) $(VENV_PY_APP) -m pytest tests/ -v --tb=short
 
 test-shared:
 	@echo "Executando testes do pacote shared..."
-	cd packages/shared && $(PP_SHARED) $(VENV_PY) -m pytest tests/ -v --tb=short
+	cd packages/shared && $(PP_SHARED) $(VENV_PY_APP) -m pytest tests/ -v --tb=short
 
 test-root:
 	@echo "Executando testes da raiz do monorepo..."
@@ -175,7 +171,7 @@ test-root:
 
 test-agente:
 	@echo "Executando testes do Agente IA..."
-	cd apps/agente-ia && $(VENV_PY) -m pytest tests/ -v --tb=short
+	cd apps/agente-ia && $(VENV_PY_APP) -m pytest tests/ -v --tb=short
 
 test-all: test-postgres test-sqlserver test-shared test-root test-agente
 

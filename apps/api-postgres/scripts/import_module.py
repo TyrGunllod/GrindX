@@ -882,11 +882,11 @@ def register_alembic_import(
 
 
 def _get_venv_python() -> str:
-    """Retorna o caminho do Python do venv do GrindX, se existir."""
-    venv_python = _get_api_dir() / ".venv" / "Scripts" / "python.exe"
+    """Retorna o caminho do Python do venv único da raiz, se existir."""
+    venv_python = _get_monorepo_root() / ".venv" / "Scripts" / "python.exe"
     if venv_python.exists():
         return str(venv_python)
-    venv_python = _get_api_dir() / ".venv" / "bin" / "python"
+    venv_python = _get_monorepo_root() / ".venv" / "bin" / "python"
     if venv_python.exists():
         return str(venv_python)
     return sys.executable

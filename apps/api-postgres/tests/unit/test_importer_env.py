@@ -52,3 +52,19 @@ def test_falls_back_to_root_env(dirs):
 
 def test_returns_none_without_any_env(dirs):
     assert import_module._get_database_url() is None
+
+
+def test_venv_python_uses_root_venv(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    venv_python = root / ".venv" / "bin" / "python"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("", encoding="utf-8")
+    monkeypatch.setattr(import_module, "_get_monorepo_root", lambda: root)
+
+    assert import_module._get_venv_python() == str(venv_python)
+
+
+def test_venv_python_falls_back_to_current_interpreter(tmp_path, monkeypatch):
+    monkeypatch.setattr(import_module, "_get_monorepo_root", lambda: tmp_path)
+
+    assert import_module._get_venv_python() == import_module.sys.executable

@@ -39,17 +39,14 @@ cd GrindX
 ## 2. Configurar `api-postgres`
 
 ```powershell
-cd apps/api-postgres
-
-# Criar e ativar virtualenv
+# Criar e ativar o virtualenv único na raiz (usado pelas três APIs)
 python -m venv .venv
 .\.venv\Scripts\activate
 
-# Instalar dependências
-pip install -r requirements.txt
+# Instalar dependências da api-postgres (ou use 'make venv' para instalar tudo)
+pip install -r apps/api-postgres/requirements.txt
 
 # Configurar variáveis de ambiente (na raiz do projeto)
-cd ../..
 copy .env.example .env
 ```
 
@@ -86,11 +83,8 @@ make seed
 ## 3. Configurar `api-sqlserver` (opcional)
 
 ```powershell
-cd apps/api-sqlserver
-
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
+# Usa o mesmo .venv único da raiz
+pip install -r apps/api-sqlserver/requirements.txt
 ```
 
 As variáveis `DB_*` ficam no **mesmo** `.env` da raiz (não há `.env` dentro de `apps/api-sqlserver`):
@@ -202,8 +196,7 @@ make dev-sqlserver
 make dev-frontend
 
 # Terminal 4 — agente de IA (porta 8003, opcional)
-make venv-agente      # primeira vez — cria .venv do agente e instala deps
-make dev-agente
+make dev-agente       # deps já instaladas pelo venv único (make venv)
 ```
 
 Acessar: `http://localhost:8101`

@@ -98,12 +98,12 @@ Você **não** precisa criar nada manualmente no Supabase. Apenas garanta que o 
 
 ## 7. Testar a conexão
 
-Com o venv do agente instalado, valide a conexão e a criação do schema:
+Com o venv único da raiz instalado, valide a conexão e a criação do schema:
 
 ```powershell
 cd apps/agente-ia
 # rodar o init_db + listar o que foi criado
-.\.venv\Scripts\python -c "from app.rag import vectorstore; vectorstore.init_db(); print('schema agente ok')"
+..\..\.venv\Scripts\python -c "from app.rag import vectorstore; vectorstore.init_db(); print('schema agente ok')"
 ```
 
 No **SQL Editor** do Supabase, confira:
