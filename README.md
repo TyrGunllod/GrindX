@@ -47,12 +47,13 @@ O projeto utiliza micro-serviços no backend e um Portal Orquestrador (Shell) no
 # 1. Clonar
 git clone <url> && cd GrindX
 
-# 2. Criar virtualenv e instalar dependências — api-postgres
-cd apps/api-postgres
+# 2. Criar virtualenv único na raiz e instalar dependências
 python -m venv .venv && .\.venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r apps/api-postgres/requirements.txt
+pip install -r apps/api-sqlserver/requirements.txt
+pip install -r apps/agente-ia/requirements-dev.txt
 
-# 3. Configurar banco
+# 3. Configurar banco (na raiz do projeto — .env único para todas as APIs)
 copy .env.example .env   # editar DATABASE_URL e SECRET_KEY
 
 # 4. Rodar migrações e popular dados iniciais

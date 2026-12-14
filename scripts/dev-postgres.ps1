@@ -5,7 +5,7 @@ param(
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ApiDir = Join-Path $ProjectRoot "apps\api-postgres"
-$VenvPython = Join-Path $ApiDir ".venv\Scripts\python.exe"
+$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 $PythonPath = Join-Path $ProjectRoot "packages"
 
 # Remove conflicting portproxy rule (tolerates non-admin)

@@ -14,26 +14,25 @@ fi
 
 SSL_OPTS="--ssl-keyfile=$KEY --ssl-certfile=$CERT"
 
-VENV_POSTGRES="$ROOT/apps/api-postgres/.venv/bin/python"
-VENV_SQLSERVER="$ROOT/apps/api-sqlserver/.venv/bin/python"
+VENV="$ROOT/.venv/bin/python"
 
 echo "=== API SQL Server (porta 8001, HTTPS) ==="
-if [ -f "$VENV_SQLSERVER" ]; then
+if [ -f "$VENV" ]; then
     cd "$ROOT/apps/api-sqlserver"
-    PYTHONPATH="$ROOT/packages" "$VENV_SQLSERVER" -m uvicorn app.main:app --host 0.0.0.0 --port 8001 $SSL_OPTS &
+    PYTHONPATH="$ROOT/packages" "$VENV" -m uvicorn app.main:app --host 0.0.0.0 --port 8001 $SSL_OPTS &
     SQL_PID=$!
     cd "$ROOT"
 else
-    echo "  Virtualenv sqlserver não encontrado — pulando" >&2
+    echo "  Virtualenv não encontrado em $VENV — pulando" >&2
 fi
 
 echo "=== API PostgreSQL (porta 8002, HTTPS) ==="
-if [ ! -f "$VENV_POSTGRES" ]; then
-    echo "Virtualenv postgres não encontrado em $VENV_POSTGRES" >&2
+if [ ! -f "$VENV" ]; then
+    echo "Virtualenv não encontrado em $VENV" >&2
     exit 1
 fi
 cd "$ROOT/apps/api-postgres"
-PYTHONPATH="$ROOT/packages" "$VENV_POSTGRES" -m uvicorn app.main:app --host 0.0.0.0 --port 8002 $SSL_OPTS &
+PYTHONPATH="$ROOT/packages" "$VENV" -m uvicorn app.main:app --host 0.0.0.0 --port 8002 $SSL_OPTS &
 PG_PID=$!
 cd "$ROOT"
 

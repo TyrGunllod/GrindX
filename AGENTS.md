@@ -36,8 +36,8 @@ Estas regras causam falha de CI, bug sutil ou retrabalho quando ignoradas. Revis
 ## Developer Commands
 
 ```powershell
-make venv              # cria .venv e instala requirements das duas APIs
-make venv-agente       # cria .venv do agente-ia e instala deps (torch incluso)
+make venv              # cria .venv único na raiz e instala deps das três APIs (torch incluso)
+make venv-agente       # alias de make venv
 make dev-postgres      # uvicorn porta 8002 (Win: scripts/dev-postgres.ps1)
 make dev-sqlserver     # uvicorn porta 8001 (Win: scripts/dev-sqlserver.ps1)
 make dev-frontend      # http.server porta 8101 (Win: scripts/dev-frontend.ps1)
@@ -106,6 +106,7 @@ Config ruff em `apps/api-postgres/ruff.toml`: select E, F, I — ignore E501 —
 - **Frontend**: `shared/core.css` (tokens CSS), `shared/app.js` (UIFactory), `shared/skinLoader.js` (temas); módulos standalone em `modules/` com `index.html`, `script.js`, `style.css`
 - **Design system**: Glassmorphism, `var(--...)` para tudo, nunca cores/fontes fixas
 - **compose.yaml**: ambas as APIs usam `network_mode: "container:grindx-frontend"` (compartilham rede do nginx)
+- **Env**: `.env` único na raiz (`env_file=(".env", <raiz>/.env)` nos três `apps/*` — raiz vence sobre `.env` local esquecido) e `env_file` do compose. `.env.example` único na raiz; `APP_NAME`/`APP_VERSION` **não** entram nele (usam o default de cada `config.py`)
 - **Containerização**: Podman (não Docker), `podman-compose.yml` — no Windows requer `podman machine` com conexão rootful
 - **Volumes no WSL**: `compose.yaml` usa `${HOME:-.}` para paths de volume (não `./` relativo, nem `${PWD}`). Projeto deve estar clonado dentro do filesystem WSL (`~/...`), não em `/mnt/c/...`
 - **Ordem de scripts nos módulos**: `config.js` → `app.js` → `apiService.js` → `baseController.js` → `script.js`. `config.js` deve ser incluído em TODO `index.html` de módulo
