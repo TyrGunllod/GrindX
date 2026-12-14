@@ -100,11 +100,14 @@ def refresh(
     dados: RefreshTokenRequest,
     request: Request,
     auth_service: AuthService = Depends(get_auth_service),
+    db: Session = Depends(get_db),
 ) -> TokenResponse:
     """Renova os tokens JWT usando um refresh token válido."""
     client_ip = get_client_ip(request) or "unknown"
     try:
         result = auth_service.refresh_token(dados.refresh_token)
+        # Persiste a rotação do jti na sessão (replay do token antigo morre)
+        db.commit()
         logger.info(
             "refresh_sucesso",
             ip=client_ip,
@@ -226,12 +229,15 @@ def change_password(
     dados: ChangePasswordRequest,
     current_user: TokenPayload = Depends(get_current_user),
     auth_service: AuthService = Depends(get_auth_service),
+    db: Session = Depends(get_db),
 ):
     auth_service.change_password(
         int(current_user.sub),
         dados.current_password,
         dados.new_password,
     )
+    # Persiste o fechamento de TODAS as sessões abertas do usuário
+    db.commit()
     return {"message": "Senha alterada com sucesso."}
 
 

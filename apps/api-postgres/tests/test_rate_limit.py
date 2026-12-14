@@ -179,6 +179,27 @@ class TestLoginRateLimit:
         )
         assert r.status_code == 429  # mesmo contador: header ignorado
 
+    def test_login_limit_honors_xff_when_proxy_trusted(
+        self, client: TestClient, monkeypatch
+    ):
+        """Com TRUST_PROXY_HEADERS=True (nginx), cada IP tem contador próprio."""
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", True)
+        for _ in range(5):
+            r = client.post(
+                "/v1/auth/token",
+                headers={"X-Forwarded-For": "1.2.3.4"},
+                json={"username": "nonexistent", "password": "wrongpass"},
+            )
+            assert r.status_code == 401
+        r = client.post(
+            "/v1/auth/token",
+            headers={"X-Forwarded-For": "5.6.7.8"},
+            json={"username": "nonexistent", "password": "wrongpass"},
+        )
+        assert r.status_code == 401  # IP diferente → contador próprio → não bloqueado
+
     def test_login_limit_allows_normal_pace(self, client: TestClient):
         """Poucas tentativas de login não batem no limite específico."""
         for _ in range(2):

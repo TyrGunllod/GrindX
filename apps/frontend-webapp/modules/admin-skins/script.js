@@ -352,7 +352,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             const danger = preview['--skin-danger'] || '#ef4444';
 
             return `
-                <div class="template-card" data-slug="${window.grindx.escapeHtml(template.slug)}" onclick="window.adminSkins.selectTemplate('${window.grindx.escapeHtml(template.slug)}')">
+                <div class="template-card" data-slug="${window.grindx.escapeHtml(template.slug)}">
                     <div class="template-card-name">${window.grindx.escapeHtml(template.name)}</div>
                     <div class="template-card-preview">
                         <span style="background: ${primary}"></span>
@@ -365,6 +365,11 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
         }).join('');
 
         grid.innerHTML = cards;
+
+        // Clique por delegation: slug nunca vira código inline (XSS no onclick)
+        grid.querySelectorAll('.template-card').forEach(card => {
+            card.addEventListener('click', () => this.selectTemplate(card.dataset.slug));
+        });
     }
 
     openNewSkinModal() {

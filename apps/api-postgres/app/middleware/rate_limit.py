@@ -73,9 +73,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return self._login_limit
 
     def _get_trust_proxy_headers(self) -> bool:
-        if self._trust_proxy_headers is None:
-            self._trust_proxy_headers = self._get_settings().TRUST_PROXY_HEADERS
-        return self._trust_proxy_headers
+        return self._get_settings().TRUST_PROXY_HEADERS
 
     def _get_secret_key(self) -> str | None:
         """Lazy-load SECRET_KEY from settings."""
@@ -95,16 +93,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         (produção atrás do nginx); caso contrário usa o IP do socket,
         que não pode ser forjado.
         """
-        if self._trust_proxy_headers:
+        if self._get_trust_proxy_headers():
             forwarded = request.headers.get("X-Forwarded-For")
             if forwarded:
                 return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
-
-    def _get_trust_proxy_headers(self) -> bool:
-        if self._trust_proxy_headers is None:
-            self._trust_proxy_headers = self._get_settings().TRUST_PROXY_HEADERS
-        return self._trust_proxy_headers
 
     def _get_user_id_from_token(self, request: Request) -> str | None:
         """Tenta extrair user_id do token JWT no header Authorization."""

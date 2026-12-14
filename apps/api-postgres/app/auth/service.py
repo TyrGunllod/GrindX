@@ -131,29 +131,29 @@ class AuthService:
         payload = verificar_jwt(refresh_token, settings.SECRET_KEY)
         if payload.type != "refresh":
             raise TokenInvalidoError()
+        if not payload.jti:
+            raise TokenInvalidoError()
 
         usuario = self.usuario_repo.buscar_por_id(int(payload.sub))
         if not usuario or not usuario.ativo:
             raise CredenciaisInvalidasError()
 
         # Revogação: o refresh só vale com a sessão aberta que o emitiu
-        if payload.jti:
-            sessao = (
-                self.db.query(Sessao)
-                .filter(
-                    Sessao.token_jti == payload.jti,
-                    Sessao.logout_at.is_(None),
-                )
-                .one_or_none()
+        sessao = (
+            self.db.query(Sessao)
+            .filter(
+                Sessao.token_jti == payload.jti,
+                Sessao.logout_at.is_(None),
             )
-            if sessao is None:
-                raise TokenInvalidoError()
+            .one_or_none()
+        )
+        if sessao is None:
+            raise TokenInvalidoError()
 
         logger.info("Token renovado", usuario_id=usuario.id)
         novos_tokens = self._gerar_tokens(usuario)
-        if payload.jti:
-            sessao.token_jti = novos_tokens.refresh_jti
-            self.db.flush()
+        sessao.token_jti = novos_tokens.refresh_jti
+        self.db.flush()
         return novos_tokens
 
     def registrar_usuario(

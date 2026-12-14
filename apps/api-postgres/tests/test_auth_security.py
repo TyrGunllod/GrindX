@@ -9,6 +9,8 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.testclient import TestClient
 from shared.exceptions.base import CredenciaisInvalidasError, TokenInvalidoError
 from shared.security.jwt import (
     criar_jwt,
@@ -293,6 +295,16 @@ class TestTokenTypeClaim:
         service = AuthService(db_session)
         with pytest.raises(TokenInvalidoError):
             service.refresh_token(legacy)
+        # E no get_current_user (caminho do access token)
+
+        from app.auth.dependencies import get_current_user
+
+        with pytest.raises(TokenInvalidoError):
+            get_current_user(
+                credentials=HTTPAuthorizationCredentials(
+                    scheme="Bearer", credentials=legacy
+                )
+            )
 
 
 class TestServerSideRevocation:
@@ -344,6 +356,52 @@ class TestServerSideRevocation:
         with pytest.raises(TokenInvalidoError):
             service.refresh_token(result.refresh_token)
         assert service.refresh_token(novos.refresh_token) is not None
+
+    def test_route_refresh_commits_rotation(self, client: TestClient, db_session):
+        """O ciclo real: a rota comita a rotação — replay do token antigo morre
+        mesmo com a sessão da request fechada (verificado via rota)."""
+        usuario = self._criar_usuario(db_session)
+        login = client.post(
+            "/v1/auth/token",
+            json={"username": usuario.username, "password": "oldpassword"},
+        )
+        assert login.status_code == 200
+        refresh_token_inicial = login.json()["refresh_token"]
+
+        primeiro = client.post(
+            "/v1/auth/refresh", json={"refresh_token": refresh_token_inicial}
+        )
+        assert primeiro.status_code == 200
+
+        # Replay do token antigo: a rotação foi comitada, não vale mais
+        replay = client.post(
+            "/v1/auth/refresh", json={"refresh_token": refresh_token_inicial}
+        )
+        assert replay.status_code == 401
+
+    def test_route_change_password_revokes_refresh(
+        self, client: TestClient, db_session
+    ):
+        """Troca de senha via rota fecha TODAS as sessões: refresh morre."""
+        usuario = self._criar_usuario(db_session)
+        login = client.post(
+            "/v1/auth/token",
+            json={"username": usuario.username, "password": "oldpassword"},
+        )
+        refresh_token = login.json()["refresh_token"]
+        access_token = login.json()["access_token"]
+
+        troca = client.post(
+            "/v1/auth/change-password",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={"current_password": "oldpassword", "new_password": "newpassword123"},
+        )
+        assert troca.status_code == 200
+
+        renovacao = client.post(
+            "/v1/auth/refresh", json={"refresh_token": refresh_token}
+        )
+        assert renovacao.status_code == 401
 
     def test_two_logins_refresh_independently(self, db_session):
         usuario = self._criar_usuario(db_session)

@@ -278,7 +278,11 @@ class TestAtomicThemeHistory:
     """Histórico de tema na mesma transação do write (sem sessão ad-hoc)."""
 
     def test_history_uses_request_session(
-        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
+        self,
+        theme_service: ThemeService,
+        empresa: Empresa,
+        db_session: Session,
+        monkeypatch,
     ):
         # Não escreve arquivo de skin no repo durante o teste
         monkeypatch.setattr(theme_service, "_save_snapshot_file", lambda theme: None)

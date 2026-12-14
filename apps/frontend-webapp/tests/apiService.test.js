@@ -130,6 +130,23 @@ test('get com parse blob devolve o blob', async () => {
     assert.equal(await api.get('/mensagens/1/anexos/9', {}, { parse: 'blob' }), 'BLOB');
 });
 
+test('parse blob com resposta de erro lança a mensagem da API', async () => {
+    const errRes = {
+        status: 404,
+        ok: false,
+        headers: { get: () => 'application/json' },
+        blob: async () => 'BLOB-ERRO',
+        text: async () => JSON.stringify({ detail: 'Anexo não encontrado' }),
+        json: async () => ({ detail: 'Anexo não encontrado' }),
+    };
+    const { win } = makeWin({ responses: [errRes] });
+    const api = createApiService(win);
+    await assert.rejects(
+        api.get('/mensagens/1/anexos/9', {}, { parse: 'blob' }),
+        /Anexo não encontrado/
+    );
+});
+
 test('401 renova o token e repete a requisição com o token novo', async () => {
     const { win, calls, state } = makeWin({
         responses: [

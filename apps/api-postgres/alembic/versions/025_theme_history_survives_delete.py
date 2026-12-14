@@ -44,6 +44,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Falha se existirem linhas com theme_id NULL (deletes de tema pós-upgrade):
+    # apague-as manualmente antes do downgrade
     op.drop_constraint(
         "theme_history_theme_id_fkey",
         "theme_history",

@@ -110,8 +110,20 @@
                 return null;
             }
 
-            if (parseMode === 'blob') return response.blob();
-            if (parseMode === 'text') return response.text();
+            if (parseMode === 'blob' || parseMode === 'text') {
+                if (!response.ok) {
+                    // Erro de API: lê a mensagem antes de devolver o arquivo
+                    const raw = await response.text();
+                    let payload = raw;
+                    try { payload = JSON.parse(raw); } catch (_) {}
+                    let message = payload?.message || payload?.detail || payload || 'Erro na requisição';
+                    if (Array.isArray(payload?.detail)) {
+                        message = payload.detail.map((d) => d?.msg).filter(Boolean).join('; ') || 'Erro de validação';
+                    }
+                    throw new Error(message);
+                }
+                return parseMode === 'blob' ? response.blob() : response.text();
+            }
 
             const contentType = response.headers.get('content-type') || '';
             const hasJson = contentType.includes('application/json');

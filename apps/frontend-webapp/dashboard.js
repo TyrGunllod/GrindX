@@ -251,7 +251,7 @@ class DashboardController extends window.grindx.controllers.BaseController {
                             <div class="nav-dropdown-child-container">
                                 ${childMods.map(mod => `
                                     <button class="nav-dropdown-item" data-module="${window.grindx.escapeHtml(mod.slug)}" data-url="${window.grindx.escapeHtml(mod.url)}">
-                                        <i class="${mod.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(mod.nome)}">${trunc(mod.nome, 30)}</span>
+                                        <i class="${window.grindx.escapeHtml(mod.icone || 'fas fa-cube')}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(mod.nome)}">${window.grindx.escapeHtml(trunc(mod.nome, 30))}</span>
                                     </button>
                                 `).join('')}
                             </div>
@@ -260,7 +260,7 @@ class DashboardController extends window.grindx.controllers.BaseController {
                 }
                 return `
                     <button class="nav-dropdown-item" data-module="${window.grindx.escapeHtml(item.slug)}" data-url="${window.grindx.escapeHtml(item.url)}">
-                        <i class="${item.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(item.nome)}">${trunc(item.nome, 30)}</span>
+                        <i class="${window.grindx.escapeHtml(item.icone || 'fas fa-cube')}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(item.nome)}">${window.grindx.escapeHtml(trunc(item.nome, 30))}</span>
                     </button>
                 `;
             }).join('');
@@ -270,8 +270,8 @@ class DashboardController extends window.grindx.controllers.BaseController {
             return `
                 <div class="nav-group-topbar" data-group="${aba.id}">
                     <button class="nav-group-trigger" aria-haspopup="true" aria-expanded="false">
-                        <i class="${aba.icone || 'fas fa-folder'} icon"></i>
-                        <span title="${window.grindx.escapeHtml(aba.nome)}">${trunc(aba.nome, 16)}</span>
+                        <i class="${window.grindx.escapeHtml(aba.icone || 'fas fa-folder')} icon"></i>
+                        <span title="${window.grindx.escapeHtml(aba.nome)}">${window.grindx.escapeHtml(trunc(aba.nome, 16))}</span>
                         <i class="fas fa-chevron-down chevron"></i>
                         <span class="active-dot"></span>
                     </button>
