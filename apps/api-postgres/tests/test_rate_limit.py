@@ -188,9 +188,7 @@ class TestLoginRateLimit:
             )
             assert r.status_code == 401
 
-    def test_login_success_does_not_consume_limit(
-        self, client: TestClient, db_session
-    ):
+    def test_login_success_does_not_consume_limit(self, client: TestClient, db_session):
         """Logins com sucesso não acumulam no limite de brute force."""
         from shared.security.jwt import gerar_hash_senha
 

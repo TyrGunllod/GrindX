@@ -10,12 +10,16 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from shared.exceptions.base import CredenciaisInvalidasError, TokenInvalidoError
-from shared.security.jwt import criar_jwt, gerar_hash_senha, verificar_jwt, verificar_senha
+from shared.security.jwt import (
+    criar_jwt,
+    gerar_hash_senha,
+    verificar_jwt,
+    verificar_senha,
+)
 
-from app.core.config import settings
-
-from app.auth.service import AuthService
 from app.audit.service import AuditService
+from app.auth.service import AuthService
+from app.core.config import settings
 from app.modules.iam.models.usuario import Usuario
 
 

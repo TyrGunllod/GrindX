@@ -504,11 +504,12 @@ def upload_logo(
     company_id = _require_company_id(current_user)
 
     # Validate file type (content_type check)
-    allowed_types = ["image/jpeg", "image/png", "image/svg+xml", "image/gif"]
+    # SVG não pode ser logo: navegável e executável same-origin (stored XSS)
+    allowed_types = ["image/jpeg", "image/png", "image/gif"]
     if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Tipo de arquivo não permitido. Tipos permitidos: {', '.join(allowed_types)}",
+            detail=f"Tipo de arquivo não permitido (SVG não é permitido). Tipos permitidos: {', '.join(allowed_types)}",
         )
 
     # Read file content for magic bytes validation

@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from shared.exceptions.base import ConflictError, CredenciaisInvalidasError
 from shared.security.jwt import gerar_hash_senha, verificar_jwt
 
-from app.auth.service import AuthService
 from app.audit.service import AuditService
+from app.auth.service import AuthService
 from app.core.config import settings
 from app.models.usuario import Usuario
 from app.repositories.usuario_repository import UsuarioRepository
@@ -177,9 +177,7 @@ class TestRotasAutenticacao:
         usuario_repo.criar(usuario)
         tokens = auth_service.autenticar("refresh_test", "senha123")
         # O login real abre a sessão que amarra o refresh token
-        AuditService(db_session).abrir_sessao(
-            usuario.id, token_jti=tokens.refresh_jti
-        )
+        AuditService(db_session).abrir_sessao(usuario.id, token_jti=tokens.refresh_jti)
         db_session.commit()
 
         # Fazer refresh

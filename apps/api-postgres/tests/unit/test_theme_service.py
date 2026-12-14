@@ -89,9 +89,7 @@ class TestDeleteThemeCompanyScope:
         db_session.commit()
 
         theme_service.delete_theme(tema.id, company_id=empresa.id)
-        assert (
-            db_session.query(CompanyTheme).filter_by(id=tema.id).count() == 0
-        )
+        assert db_session.query(CompanyTheme).filter_by(id=tema.id).count() == 0
 
 
 def test_create_theme(theme_service: ThemeService, empresa: Empresa):
@@ -275,12 +273,15 @@ def test_update_theme_layout_mode(theme_service: ThemeService, empresa: Empresa)
     )
     assert updated["layout_mode"] == "sidebar"
 
+
 class TestAtomicThemeHistory:
     """Histórico de tema na mesma transação do write (sem sessão ad-hoc)."""
 
     def test_history_uses_request_session(
-        self, theme_service: ThemeService, empresa: Empresa, db_session: Session
+        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
     ):
+        # Não escreve arquivo de skin no repo durante o teste
+        monkeypatch.setattr(theme_service, "_save_snapshot_file", lambda theme: None)
         theme_service.create_theme(
             company_id=empresa.id, name="Atomic", icon_library="fontawesome"
         )
@@ -289,7 +290,11 @@ class TestAtomicThemeHistory:
         assert rows[0].action == "created"
 
     def test_history_logged_after_delete(
-        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
+        self,
+        theme_service: ThemeService,
+        empresa: Empresa,
+        db_session: Session,
+        monkeypatch,
     ):
         tema = CompanyTheme(
             company_id=empresa.id,
@@ -312,7 +317,11 @@ class TestAtomicThemeHistory:
         assert order == ["delete", "log"]
 
     def test_delete_failure_leaves_no_history(
-        self, theme_service: ThemeService, empresa: Empresa, db_session: Session, monkeypatch
+        self,
+        theme_service: ThemeService,
+        empresa: Empresa,
+        db_session: Session,
+        monkeypatch,
     ):
         tema = CompanyTheme(
             company_id=empresa.id,

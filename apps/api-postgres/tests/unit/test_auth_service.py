@@ -135,7 +135,12 @@ class TestAuthServiceRefreshToken:
         """Testa refresh quando usuário foi deletado."""
         from app.core.config import settings
 
-        payload = {"sub": "9999", "role": "admin", "type": "refresh", "jti": "jti-teste"}
+        payload = {
+            "sub": "9999",
+            "role": "admin",
+            "type": "refresh",
+            "jti": "jti-teste",
+        }
         refresh_token = criar_jwt(
             payload=payload,
             secret_key=settings.SECRET_KEY,

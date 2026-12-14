@@ -23,9 +23,7 @@ def upgrade() -> None:
         sa.Column("token_jti", sa.String(32), nullable=True),
         schema="org",
     )
-    op.create_index(
-        "ix_sessoes_token_jti", "sessoes", ["token_jti"], schema="org"
-    )
+    op.create_index("ix_sessoes_token_jti", "sessoes", ["token_jti"], schema="org")
 
 
 def downgrade() -> None:

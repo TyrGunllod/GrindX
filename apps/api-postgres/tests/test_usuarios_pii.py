@@ -7,9 +7,19 @@ from sqlalchemy.orm import Session
 
 from app.models.usuario import Usuario
 
-
-PII_FIELDS = ("cpf", "rg", "salario", "endereco", "numero", "cep",
-              "bairro", "cidade", "uf", "telefone", "celular")
+PII_FIELDS = (
+    "cpf",
+    "rg",
+    "salario",
+    "endereco",
+    "numero",
+    "cep",
+    "bairro",
+    "cidade",
+    "uf",
+    "telefone",
+    "celular",
+)
 
 
 @pytest.fixture
@@ -39,12 +49,7 @@ def _token(client: TestClient, username: str, password: str) -> dict[str, str]:
 
 @pytest.fixture
 def admin_headers(client: TestClient, db_session: Session) -> dict:
-    if (
-        db_session.query(Usuario)
-        .filter(Usuario.username == "adminpii")
-        .first()
-        is None
-    ):
+    if db_session.query(Usuario).filter(Usuario.username == "adminpii").first() is None:
         db_session.add(
             Usuario(
                 username="adminpii",
@@ -60,12 +65,7 @@ def admin_headers(client: TestClient, db_session: Session) -> dict:
 
 @pytest.fixture
 def operador_headers(client: TestClient, db_session: Session) -> dict:
-    if (
-        db_session.query(Usuario)
-        .filter(Usuario.username == "operpii")
-        .first()
-        is None
-    ):
+    if db_session.query(Usuario).filter(Usuario.username == "operpii").first() is None:
         db_session.add(
             Usuario(
                 username="operpii",
@@ -111,9 +111,7 @@ def test_admin_list_has_no_pii(
 def test_admin_completo_has_pii(
     client: TestClient, admin_headers: dict, usuario_pii: Usuario
 ):
-    r = client.get(
-        f"/v1/usuarios/{usuario_pii.id}/completo", headers=admin_headers
-    )
+    r = client.get(f"/v1/usuarios/{usuario_pii.id}/completo", headers=admin_headers)
     assert r.status_code == 200
     assert r.json()["cpf"] == "111.222.333-44"
     assert r.json()["salario"] == "5000.00"
@@ -122,9 +120,7 @@ def test_admin_completo_has_pii(
 def test_operador_completo_forbidden(
     client: TestClient, operador_headers: dict, usuario_pii: Usuario
 ):
-    r = client.get(
-        f"/v1/usuarios/{usuario_pii.id}/completo", headers=operador_headers
-    )
+    r = client.get(f"/v1/usuarios/{usuario_pii.id}/completo", headers=operador_headers)
     assert r.status_code == 403
 
 

@@ -24,13 +24,10 @@ from shared.security.jwt import (
     verificar_jwt,
     verificar_senha,
 )
+from sqlalchemy.orm import Session
 
 from app.audit.models import Sessao
 from app.audit.service import AuditService
-from app.modules.iam.models.usuario import Usuario
-
-from sqlalchemy.orm import Session
-
 from app.core.config import settings
 from app.models.usuario import Usuario
 from app.repositories.usuario_repository import UsuarioRepository

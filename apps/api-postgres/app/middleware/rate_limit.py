@@ -194,9 +194,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         limit = self._limit
 
         # Tenta adquirir entrada — retorna False se limite excedido
-        allowed = _storage.acquire_entry(
-            key, limit.amount, limit.get_expiry()
-        )
+        allowed = _storage.acquire_entry(key, limit.amount, limit.get_expiry())
 
         if not allowed:
             logger.warning(
