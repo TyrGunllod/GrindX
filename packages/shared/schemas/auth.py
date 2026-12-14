@@ -34,6 +34,10 @@ class TokenResponse(BaseModel):
         default="bearer",
         description="Tipo do token",
     )
+    refresh_jti: str = Field(
+        default="",
+        description="jti do refresh token emitido (ligado à sessão aberta)",
+    )
 
 
 class RefreshTokenRequest(BaseModel):

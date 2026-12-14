@@ -24,6 +24,11 @@ from shared.security.jwt import (
     verificar_jwt,
     verificar_senha,
 )
+
+from app.audit.models import Sessao
+from app.audit.service import AuditService
+from app.modules.iam.models.usuario import Usuario
+
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -37,6 +42,7 @@ class AuthService:
     """Serviço de autenticação e gestão de tokens JWT."""
 
     def __init__(self, db: Session) -> None:
+        self.db = db
         self.usuario_repo = UsuarioRepository(db)
 
     def autenticar(self, username: str, password: str) -> TokenResponse:
@@ -133,8 +139,25 @@ class AuthService:
         if not usuario or not usuario.ativo:
             raise CredenciaisInvalidasError()
 
+        # Revogação: o refresh só vale com a sessão aberta que o emitiu
+        if payload.jti:
+            sessao = (
+                self.db.query(Sessao)
+                .filter(
+                    Sessao.token_jti == payload.jti,
+                    Sessao.logout_at.is_(None),
+                )
+                .one_or_none()
+            )
+            if sessao is None:
+                raise TokenInvalidoError()
+
         logger.info("Token renovado", usuario_id=usuario.id)
-        return self._gerar_tokens(usuario)
+        novos_tokens = self._gerar_tokens(usuario)
+        if payload.jti:
+            sessao.token_jti = novos_tokens.refresh_jti
+            self.db.flush()
+        return novos_tokens
 
     def registrar_usuario(
         self,
@@ -193,6 +216,9 @@ class AuthService:
 
         usuario.senha_hash = gerar_hash_senha(new_password)
         self.usuario_repo.atualizar(usuario, {"senha_hash": usuario.senha_hash})
+
+        # Revoga todos os refresh tokens emitidos para este usuário
+        AuditService(self.db).fechar_sessoes_usuario(usuario.id)
 
         logger.info(
             "senha_alterada",
@@ -372,22 +398,20 @@ class AuthService:
         Returns:
             TokenResponse com os tokens gerados.
         """
-        payload = {
+        base = {
             "sub": str(usuario.id),
             "role": usuario.role,
             "company_id": usuario.empresa_id,
-            "type": "access",
-            "jti": uuid.uuid4().hex,
         }
+        refresh_jti = uuid.uuid4().hex
 
         access_token = criar_jwt(
-            payload=payload,
+            payload={**base, "type": "access", "jti": uuid.uuid4().hex},
             secret_key=settings.SECRET_KEY,
             expira_em=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         )
-        payload["type"] = "refresh"
         refresh_token = criar_jwt(
-            payload=payload,
+            payload={**base, "type": "refresh", "jti": refresh_jti},
             secret_key=settings.SECRET_KEY,
             expira_em=timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
         )
@@ -395,4 +419,5 @@ class AuthService:
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            refresh_jti=refresh_jti,
         )

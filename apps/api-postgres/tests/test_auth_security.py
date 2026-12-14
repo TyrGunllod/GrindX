@@ -15,6 +15,7 @@ from shared.security.jwt import criar_jwt, gerar_hash_senha, verificar_jwt, veri
 from app.core.config import settings
 
 from app.auth.service import AuthService
+from app.audit.service import AuditService
 from app.modules.iam.models.usuario import Usuario
 
 
@@ -288,3 +289,66 @@ class TestTokenTypeClaim:
         service = AuthService(db_session)
         with pytest.raises(TokenInvalidoError):
             service.refresh_token(legacy)
+
+
+class TestServerSideRevocation:
+    """Refresh token exige sessão aberta; logout/troca de senha revogam."""
+
+    def _criar_usuario(self, db_session) -> Usuario:
+        usuario = Usuario(
+            username="testuser",
+            email="test@example.com",
+            nome_completo="Test User",
+            senha_hash=gerar_hash_senha("oldpassword"),
+            role="leitura",
+        )
+        db_session.add(usuario)
+        db_session.commit()
+        return usuario
+
+    def _login(self, db_session, usuario):
+        service = AuthService(db_session)
+        result = service.autenticar(usuario.username, "oldpassword")
+        AuditService(db_session).abrir_sessao(
+            usuario.id, ip="127.0.0.1", token_jti=result.refresh_jti
+        )
+        db_session.commit()
+        return result
+
+    def test_refresh_rejected_after_logout(self, db_session):
+        usuario = self._criar_usuario(db_session)
+        result = self._login(db_session, usuario)
+        AuditService(db_session).fechar_sessao(usuario.id)
+        db_session.commit()
+        service = AuthService(db_session)
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(result.refresh_token)
+
+    def test_refresh_rejected_after_password_change(self, db_session):
+        usuario = self._criar_usuario(db_session)
+        result = self._login(db_session, usuario)
+        service = AuthService(db_session)
+        service.change_password(usuario.id, "oldpassword", "newpassword123")
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(result.refresh_token)
+
+    def test_refresh_rotates_jti(self, db_session):
+        usuario = self._criar_usuario(db_session)
+        result = self._login(db_session, usuario)
+        service = AuthService(db_session)
+        novos = service.refresh_token(result.refresh_token)
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(result.refresh_token)
+        assert service.refresh_token(novos.refresh_token) is not None
+
+    def test_two_logins_refresh_independently(self, db_session):
+        usuario = self._criar_usuario(db_session)
+        r1 = self._login(db_session, usuario)
+        r2 = self._login(db_session, usuario)
+        AuditService(db_session).fechar_sessao(usuario.id)
+        db_session.commit()
+        service = AuthService(db_session)
+        # shortcut: logout manual fecha só a sessão mais recente; o outro login expira naturalmente
+        assert service.refresh_token(r1.refresh_token) is not None
+        with pytest.raises(TokenInvalidoError):
+            service.refresh_token(r2.refresh_token)

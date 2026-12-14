@@ -12,13 +12,20 @@ O GrindX usa JSON Web Tokens (JWT) com par de tokens de curta e longa duração.
 
 1. Cliente envia `POST /v1/auth/token` com `username` e `password`
 2. A `api-postgres` valida as credenciais contra o hash bcrypt no banco
-3. Retorna `access_token` (expira em 30 min) e `refresh_token` (expira em 7 dias)
+3. Retorna `access_token` (expira em 30 min) e `refresh_token` (expira em 7 dias); o login abre uma linha em `org.sessoes` com o `jti` do refresh
 4. Cliente inclui `Authorization: Bearer <access_token>` em todas as requisições
 5. Quando o access token expira, `shared/apiService.js` chama `POST /v1/auth/refresh` automaticamente e repete a requisição uma única vez; falha de rede não encerra a sessão
 6. Se esquecer a senha, usa `POST /v1/auth/forgot-password` com o username
 7. Sistema gera senha temporária, envia por email e só altera o hash após confirmação de envio
 8. Usuário pode alterar a própria senha via `POST /v1/auth/change-password`
 9. Qualquer perfil pode obter o próprio perfil via `GET /v1/auth/me` (diferente de `GET /v1/usuarios/`, que exige `operador` ou superior)
+
+### Ciclo de vida e revogação
+
+- **Tipos separados:** access e refresh são assinados com claim `type` (`access` / `refresh`). `/v1/auth/refresh` rejeita access token; `get_current_user` rejeita refresh token. Tokens sem `type` (legados) são rejeitados — deploy força re-login.
+- **Revogação server-side:** o refresh token vale apenas enquanto a sessão que o emitiu estiver aberta (`org.sessoes.token_jti`). Cada refresh **rotaciona** o `jti` (o token antigo morre imediatamente).
+- **Logout** (`POST /v1/auth/logout`) fecha a sessão aberta mais recente → refresh daquela sessão morre. Limite conhecido: dois logins simultâneos geram duas sessões; o logout manual fecha só a mais recente (o refresh do outro login expira naturalmente em 7 dias).
+- **Troca de senha** (`POST /v1/auth/change-password`) fecha **todas** as sessões abertas do usuário → nenhum refresh sobrevive.
 
 ### Validação Cruzada
 

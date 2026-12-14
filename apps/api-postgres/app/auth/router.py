@@ -62,7 +62,9 @@ def login(
         result = auth_service.autenticar(dados.username, dados.password)
         usuario = db.query(Usuario).filter(Usuario.username == dados.username).first()
         if usuario:
-            AuditService(db).abrir_sessao(usuario.id, ip=client_ip)
+            AuditService(db).abrir_sessao(
+                usuario.id, ip=client_ip, token_jti=result.refresh_jti
+            )
         db.commit()
         logger.info(
             "login_sucesso",

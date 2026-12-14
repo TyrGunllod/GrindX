@@ -47,7 +47,9 @@ class AuditService:
         self.db.flush()
         return log
 
-    def abrir_sessao(self, user_id: int, ip: str | None = None) -> Sessao:
+    def abrir_sessao(
+        self, user_id: int, ip: str | None = None, token_jti: str | None = None
+    ) -> Sessao:
         """Registra o login de um usuário.
 
         Sessões acumulam — cada login cria uma nova linha.
@@ -55,15 +57,46 @@ class AuditService:
         Args:
             user_id: ID do usuário.
             ip: Endereço IP de origem do login.
+            token_jti: jti do refresh token emitido no login.
 
         Returns:
             Sessao criada.
         """
-        sessao = Sessao(user_id=user_id, ip=ip)
+        sessao = Sessao(user_id=user_id, ip=ip, token_jti=token_jti)
         self.db.add(sessao)
         self.db.flush()
         self.db.refresh(sessao)
         return sessao
+
+    def fechar_sessoes_usuario(
+        self, user_id: int, motivo: str = "password_change"
+    ) -> int:
+        """Fecha todas as sessões abertas do usuário (ex.: troca de senha).
+
+        Args:
+            user_id: ID do usuário.
+            motivo: Motivo do fechamento.
+
+        Returns:
+            Quantidade de sessões fechadas.
+        """
+        abertas = (
+            self.db.query(Sessao)
+            .filter(Sessao.user_id == user_id, Sessao.logout_at.is_(None))
+            .all()
+        )
+        now = datetime.now(timezone.utc)
+        for sessao in abertas:
+            login_at = sessao.login_at
+            if login_at is not None and login_at.tzinfo is None:
+                login_at = login_at.replace(tzinfo=timezone.utc)
+            sessao.logout_at = now
+            sessao.logout_motivo = motivo
+            if login_at is not None:
+                sessao.duracao_segundos = int((now - login_at).total_seconds())
+        if abertas:
+            self.db.flush()
+        return len(abertas)
 
     def fechar_sessao(self, user_id: int, motivo: str = "logout") -> Sessao | None:
         """Fecha a sessão aberta mais recente do usuário.
