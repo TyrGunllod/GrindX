@@ -71,6 +71,31 @@ class UsuarioResponse(UsuarioBase):
     departamento: Optional[str] = None
     cargo: Optional[str] = None
     classificacao: Optional[str] = None
+    criado_em: datetime
+    atualizado_em: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# Campos sensíveis (LGPD): cifrados em repouso no model e expostos
+# somente via GET /v1/usuarios/{id}/completo (admin-only).
+PII_FIELDS: tuple[str, ...] = (
+    "cpf",
+    "rg",
+    "salario",
+    "endereco",
+    "numero",
+    "bairro",
+    "cidade",
+    "uf",
+    "cep",
+    "telefone",
+    "celular",
+)
+
+
+class UsuarioCompletoResponse(UsuarioResponse):
     cpf: Optional[str] = None
     rg: Optional[str] = None
     salario: Optional[str] = None
@@ -82,11 +107,6 @@ class UsuarioResponse(UsuarioBase):
     cep: Optional[str] = None
     telefone: Optional[str] = None
     celular: Optional[str] = None
-    criado_em: datetime
-    atualizado_em: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class UsuarioModulosUpdate(BaseModel):

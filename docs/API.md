@@ -203,9 +203,15 @@ Cria um novo usuário. Requer perfil `operador` (ou superior).
 
 Retorna um usuário pelo ID. Requer perfil `operador` (ou superior).
 
+> Campos sensíveis (`cpf`, `rg`, `salario`, `endereco`, `numero`, `bairro`, `cidade`, `uf`, `cep`, `telefone`, `celular`) **não** são retornados por este endpoint — cifrados em repouso e expostos apenas via `GET /v1/usuarios/{id}/completo`.
+
+### `GET /v1/usuarios/{id}/completo`
+
+Retorna o usuário com os dados sensíveis (PII). Requer perfil `admin`.
+
 ### `PUT /v1/usuarios/{id}`
 
-Atualiza dados de um usuário. Requer perfil `operador` (ou superior).
+Atualiza dados de um usuário. Requer perfil `operador` (ou superior). Chamadores não-admin têm os campos sensíveis descartados do payload (não lêem nem escrevem PII).
 
 ### `DELETE /v1/usuarios/{id}`
 

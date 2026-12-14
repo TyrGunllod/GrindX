@@ -11,6 +11,8 @@ from app.core.network import get_client_ip
 from app.database import get_db
 from app.models.usuario import Usuario, UsuarioModulo
 from app.schemas.usuario import (
+    PII_FIELDS,
+    UsuarioCompletoResponse,
     UsuarioCreate,
     UsuarioModulosResponse,
     UsuarioModulosUpdate,
@@ -80,6 +82,17 @@ def buscar_usuario(
     return service.buscar_por_id(usuario_id)
 
 
+@router.get("/{usuario_id}/completo", response_model=UsuarioCompletoResponse)
+def buscar_usuario_completo(
+    usuario_id: int,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_role_or_higher("admin")),
+):
+    """Busca usuário com dados sensíveis (CPF, salário etc.). Acesso: admin."""
+    service = UsuarioService(db)
+    return service.buscar_por_id(usuario_id)
+
+
 @router.put("/{usuario_id}", response_model=UsuarioResponse)
 def atualizar_usuario(
     usuario_id: int,
@@ -98,6 +111,12 @@ def atualizar_usuario(
             raise HTTPException(
                 403, "Apenas administradores podem definir o perfil admin."
             )
+        # Não-admin não lê nem escreve PII: descarta campos sensíveis do payload
+        dados = schema.model_dump(exclude_unset=True)
+        if any(campo in dados for campo in PII_FIELDS):
+            for campo in PII_FIELDS:
+                dados.pop(campo, None)
+            schema = UsuarioUpdate(**dados)
     service = UsuarioService(db)
     return service.atualizar_usuario(usuario_id, schema)
 
