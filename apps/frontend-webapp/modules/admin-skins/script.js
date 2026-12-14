@@ -324,7 +324,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             return `
                 <div class="skin-card" data-id="${skin.id}">
                     <div class="skin-card-header">
-                        <span class="skin-card-name">${skin.name}</span>
+                        <span class="skin-card-name">${window.grindx.escapeHtml(skin.name)}</span>
                         ${skin.is_active ? '<span class="skin-card-badge">Ativa</span>' : ''}
                     </div>
                     <div class="skin-card-preview">
@@ -360,8 +360,8 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             const danger = preview['--skin-danger'] || '#ef4444';
 
             return `
-                <div class="template-card" data-slug="${template.slug}" onclick="window.adminSkins.selectTemplate('${template.slug}')">
-                    <div class="template-card-name">${template.name}</div>
+                <div class="template-card" data-slug="${window.grindx.escapeHtml(template.slug)}" onclick="window.adminSkins.selectTemplate('${window.grindx.escapeHtml(template.slug)}')">
+                    <div class="template-card-name">${window.grindx.escapeHtml(template.name)}</div>
                     <div class="template-card-preview">
                         <span style="background: ${primary}"></span>
                         <span style="background: ${bg}"></span>

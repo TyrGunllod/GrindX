@@ -245,13 +245,13 @@ class DashboardController extends window.grindx.controllers.BaseController {
                         <div class="nav-dropdown-subgroup collapsed" data-child="${item.id}">
                             <div class="nav-dropdown-subgroup-label" onclick="event.stopPropagation(); window.dashboard.toggleTopbarChild(${item.id})">
                                 <i class="${item.icone || 'fas fa-folder'}"></i>
-                                <span>${item.nome}</span>
+                                <span>${window.grindx.escapeHtml(item.nome)}</span>
                                 <i class="fas fa-chevron-down chevron"></i>
                             </div>
                             <div class="nav-dropdown-child-container">
                                 ${childMods.map(mod => `
-                                    <button class="nav-dropdown-item" data-module="${mod.slug}" data-url="${mod.url}">
-                                        <i class="${mod.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${mod.nome}">${trunc(mod.nome, 30)}</span>
+                                    <button class="nav-dropdown-item" data-module="${window.grindx.escapeHtml(mod.slug)}" data-url="${window.grindx.escapeHtml(mod.url)}">
+                                        <i class="${mod.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(mod.nome)}">${trunc(mod.nome, 30)}</span>
                                     </button>
                                 `).join('')}
                             </div>
@@ -259,8 +259,8 @@ class DashboardController extends window.grindx.controllers.BaseController {
                     `;
                 }
                 return `
-                    <button class="nav-dropdown-item" data-module="${item.slug}" data-url="${item.url}">
-                        <i class="${item.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${item.nome}">${trunc(item.nome, 30)}</span>
+                    <button class="nav-dropdown-item" data-module="${window.grindx.escapeHtml(item.slug)}" data-url="${window.grindx.escapeHtml(item.url)}">
+                        <i class="${item.icone || 'fas fa-cube'}"></i> <span class="nav-dropdown-text" title="${window.grindx.escapeHtml(item.nome)}">${trunc(item.nome, 30)}</span>
                     </button>
                 `;
             }).join('');
@@ -271,7 +271,7 @@ class DashboardController extends window.grindx.controllers.BaseController {
                 <div class="nav-group-topbar" data-group="${aba.id}">
                     <button class="nav-group-trigger" aria-haspopup="true" aria-expanded="false">
                         <i class="${aba.icone || 'fas fa-folder'} icon"></i>
-                        <span title="${aba.nome}">${trunc(aba.nome, 16)}</span>
+                        <span title="${window.grindx.escapeHtml(aba.nome)}">${trunc(aba.nome, 16)}</span>
                         <i class="fas fa-chevron-down chevron"></i>
                         <span class="active-dot"></span>
                     </button>
@@ -380,14 +380,14 @@ class DashboardController extends window.grindx.controllers.BaseController {
                         <div class="nav-subtitle" onclick="window.dashboard.toggleSubgroup('${item.id}')">
                             <div class="nav-title-label">
                                 <i class="${item.icone || 'fas fa-folder'} icon-sm"></i>
-                                <span>${item.nome}</span>
+                                <span>${window.grindx.escapeHtml(item.nome)}</span>
                             </div>
                             <i class="fas fa-chevron-down chevron"></i>
                         </div>
                         <div class="nav-links-container">
                             ${(item.modulos || []).map(mod => `
-                                <button type="button" class="nav-link" data-module="${mod.slug}" data-url="${mod.url}">
-                                    <i class="${mod.icone || 'fas fa-cube'} icon-sm"></i> <span>${mod.nome}</span>
+                                <button type="button" class="nav-link" data-module="${window.grindx.escapeHtml(mod.slug)}" data-url="${window.grindx.escapeHtml(mod.url)}">
+                                    <i class="${mod.icone || 'fas fa-cube'} icon-sm"></i> <span>${window.grindx.escapeHtml(mod.nome)}</span>
                                 </button>
                             `).join('')}
                         </div>
@@ -395,8 +395,8 @@ class DashboardController extends window.grindx.controllers.BaseController {
                 `;
             }
             return `
-                <button type="button" class="nav-link" data-module="${item.slug}" data-url="${item.url}">
-                    <i class="${item.icone || 'fas fa-cube'} icon-sm"></i> <span>${item.nome}</span>
+                <button type="button" class="nav-link" data-module="${window.grindx.escapeHtml(item.slug)}" data-url="${window.grindx.escapeHtml(item.url)}">
+                    <i class="${item.icone || 'fas fa-cube'} icon-sm"></i> <span>${window.grindx.escapeHtml(item.nome)}</span>
                 </button>
             `;
         }).join('');
@@ -406,7 +406,7 @@ class DashboardController extends window.grindx.controllers.BaseController {
                 <div class="nav-title" onclick="window.dashboard.toggleGroup('${aba.id}')">
                     <div class="nav-title-label">
                         <i class="${aba.icone || 'fas fa-folder'} icon-lg"></i>
-                        <span>${aba.nome}</span>
+                        <span>${window.grindx.escapeHtml(aba.nome)}</span>
                     </div>
                     <i class="fas fa-chevron-down chevron"></i>
                 </div>

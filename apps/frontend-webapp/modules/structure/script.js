@@ -165,7 +165,7 @@ class StructureController extends window.grindx.controllers.BaseController {
         return `
             <div class="aba-card" style="margin-left: ${indent}px${depth > 0 ? '; border-left: 3px solid var(--primary)' : ''}">
                 <header class="aba-header">
-                    <h3><i class="${aba.icone}"></i> ${aba.nome}</h3>
+                    <h3><i class="${aba.icone}"></i> ${window.grindx.escapeHtml(aba.nome)}</h3>
                     <div class="actions-group">
                         <button class="btn-icon" data-action="edit-aba" data-id="${aba.id}" title="Editar"><i class="fas fa-edit"></i></button>
                         ${this.isProtectedAba(aba.nome) ? '' :
@@ -178,8 +178,8 @@ class StructureController extends window.grindx.controllers.BaseController {
                     ` : `
                         <div class="modulo-item" style="margin-left: ${(depth + 1) * 16}px">
                             <div class="modulo-info">
-                                <strong>${item.nome}</strong>
-                                <span class="modulo-url">${item.url}</span>
+                                <strong>${window.grindx.escapeHtml(item.nome)}</strong>
+                                <span class="modulo-url">${window.grindx.escapeHtml(item.url)}</span>
                                 ${item.ordem != null ? `<span class="modulo-ordem">Ordem: ${item.ordem}</span>` : ''}
                             </div>
                             <div class="actions-group">
@@ -412,7 +412,7 @@ class StructureController extends window.grindx.controllers.BaseController {
         const buildOptions = (list, depth = 0) => {
             return list.map(a => {
                 const prefix = '-- '.repeat(depth);
-                let html = `<option value="${a.id}">${prefix}${a.nome}</option>`;
+                let html = `<option value="${a.id}">${prefix}${window.grindx.escapeHtml(a.nome)}</option>`;
                 if (a.children && a.children.length) {
                     html += buildOptions(a.children, depth + 1);
                 }
@@ -427,7 +427,7 @@ class StructureController extends window.grindx.controllers.BaseController {
         if (!select) return;
         select.innerHTML = '<option value="">Nenhuma (aba raiz)</option>' +
             (abas || []).filter(a => !a.parent_id).map(a =>
-                `<option value="${a.id}">${a.nome}</option>`
+                `<option value="${a.id}">${window.grindx.escapeHtml(a.nome)}</option>`
             ).join('');
     }
 
@@ -557,12 +557,12 @@ class StructureController extends window.grindx.controllers.BaseController {
         }
         this._pickerModules = modules;
         list.innerHTML = modules.map(m => `
-            <button type="button" class="picker-item${m.ja_vinculado ? ' linked' : ''}" data-slug="${m.slug}">
+            <button type="button" class="picker-item${m.ja_vinculado ? ' linked' : ''}" data-slug="${window.grindx.escapeHtml(m.slug)}">
                 <div class="picker-item-info">
-                    <span class="picker-item-name">${m.nome}</span>
-                    <span class="picker-item-path">${m.url}</span>
+                    <span class="picker-item-name">${window.grindx.escapeHtml(m.nome)}</span>
+                    <span class="picker-item-path">${window.grindx.escapeHtml(m.url)}</span>
                     ${m.ja_vinculado
-                        ? `<span class="picker-item-badge">Vinculado em: ${m.aba_vinculada}</span>`
+                        ? `<span class="picker-item-badge">Vinculado em: ${window.grindx.escapeHtml(m.aba_vinculada)}</span>`
                         : '<span class="picker-item-badge not-linked">Não vinculado</span>'}
                 </div>
                 <i class="fas fa-${m.ja_vinculado ? 'link' : 'plus'} picker-item-icon"></i>
@@ -606,3 +606,5 @@ class StructureController extends window.grindx.controllers.BaseController {
 }
 
 document.addEventListener('DOMContentLoaded', () => new StructureController());
+
+
