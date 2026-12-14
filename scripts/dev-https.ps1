@@ -16,15 +16,16 @@ if (-not (Test-Path $KeyFile) -or -not (Test-Path $CertFile)) {
 }
 
 $env:PYTHONPATH = Join-Path $ProjectRoot "packages"
+$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 $SslArgs = "--ssl-keyfile=$KeyFile", "--ssl-certfile=$CertFile"
 
 Write-Host "=== Iniciando API PostgreSQL (porta $ApiPort, HTTPS) ===" -ForegroundColor Cyan
 $apiJob = Start-Job -ScriptBlock {
-    param($dir, $port, $hostBind, $sslArgs, $pp)
+    param($dir, $port, $hostBind, $sslArgs, $pp, $py)
     $env:PYTHONPATH = $pp
     Set-Location $dir
-    uvicorn app.main:app --host $hostBind --port $port $sslArgs
-} -ArgumentList (Join-Path $ProjectRoot "apps\api-postgres"), $ApiPort, $BindHost, $SslArgs, $env:PYTHONPATH
+    & $py -m uvicorn app.main:app --host $hostBind --port $port $sslArgs
+} -ArgumentList (Join-Path $ProjectRoot "apps\api-postgres"), $ApiPort, $BindHost, $SslArgs, $env:PYTHONPATH, $VenvPython
 
 Write-Host "=== Iniciando Frontend (porta $FrontPort, HTTPS) ===" -ForegroundColor Cyan
 $frontJob = Start-Job -ScriptBlock {

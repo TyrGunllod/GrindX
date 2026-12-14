@@ -5,6 +5,7 @@ Fornece banco em memória (SQLite), sessão de teste, TestClient
 e mocks de serviços para testes unitários e de integração.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+# Não herda o banco real do .env da raiz
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 # Adiciona o diretório packages ao sys.path para importar shared
 _packages_dir = str(Path(__file__).resolve().parent.parent.parent / "packages")

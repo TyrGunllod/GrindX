@@ -16,6 +16,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 APP_VERSION = "1.89.2"
 
 
+def _env_root_for(config_file: Path) -> Path:
+    """Raiz do monorepo; na imagem (/app/app/core/config.py) só há 4 níveis."""
+    parents = config_file.resolve().parents
+    return parents[4] if len(parents) > 4 else parents[-1]
+
+
+# config.py -> core -> app -> api-postgres -> apps -> raiz
+_ENV_ROOT = _env_root_for(Path(__file__))
+
+
 class Settings(BaseSettings):
     """Configurações da API PostgreSQL carregadas do .env."""
 
@@ -181,7 +191,8 @@ class Settings(BaseSettings):
         return list(dict.fromkeys(srcs))
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # .env da raiz vence o .env local; no container a raiz resolve para / e é ignorada
+        env_file=(".env", _ENV_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",

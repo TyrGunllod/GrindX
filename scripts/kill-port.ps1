@@ -1,5 +1,5 @@
 param(
-    [int[]]$Ports = @(8001, 8002, 8101),
+    [int[]]$Ports = @(8001, 8002, 8003, 8101),
     [switch]$Admin
 )
 
@@ -17,7 +17,7 @@ if ($Admin) {
 
 foreach ($Cmd in $Commands) {
     $port = if ($Cmd -match 'listenport=(\d+)') { $matches[1] } else { "?" }
-    $result = netsh $Cmd 2>&1
+    $result = & netsh.exe ($Cmd -split ' ') 2>&1
     if ($LASTEXITCODE -eq 0) {
         Write-Host "[OK] Porta $port removida do portproxy" -ForegroundColor Green
     } else {

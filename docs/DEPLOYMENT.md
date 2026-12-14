@@ -65,15 +65,18 @@ O nginx do frontend suporta TLS com redirect automático HTTP→HTTPS.
 
 Shannon entropy validation: `SECRET_KEY` precisa de **entropia mínima de 3.5 bits/caractere** (validado via Pydantic `field_validator`).
 
-### `api-postgres`
+### `.env` único (produção)
+
+Um só arquivo na raiz; as três APIs leem o mesmo. `APP_NAME`/`APP_VERSION` **não** entram — cada `config.py` tem o próprio default e a versão é sincronizada pelo semantic-release.
 
 ```
+# Banco principal (api-postgres e agente-ia)
 DATABASE_URL=postgresql+psycopg://user:senha@host:5432/grindx
+
+# JWT / aplicação (compartilhado)
 SECRET_KEY=<chave-aleatoria-32-chars-min-entropia-3.5>
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
-APP_NAME="ERP API Postgres"
-APP_VERSION=1.69.1
 DEBUG=false
 ENVIRONMENT=production
 LOG_LEVEL=INFO
@@ -90,33 +93,25 @@ SMTP_USE_TLS=true
 EMAIL_FROM=noreply@seudominio.com
 EMAIL_FROM_NAME=GrindX
 
-# Import de módulos (opcional)
-IMPORT_DIR=
-
-# Skins snapshot (opcional — default: apps/frontend-webapp/skins)
-SKINS_DIR=
-```
-
-### `api-sqlserver`
-
-```
+# SQL Server somente leitura (api-sqlserver)
 DB_SERVER=host,porta
 DB_DATABASE=nome_banco
 DB_USERNAME=usuario
 DB_PASSWORD=<senha-real>
 DB_DRIVER=ODBC Driver 17 for SQL Server
-SECRET_KEY=<mesma-chave-da-api-postgres>
-APP_NAME="ERP API SQL Server"
-APP_VERSION=1.69.1
-DEBUG=false
-ENVIRONMENT=production
-ENABLE_CACHE=false
-LOG_LEVEL=INFO
-CORS_ORIGINS=["https://seu-dominio.com"]
-RATE_LIMIT_REQUESTS=100
-RATE_LIMIT_WINDOW_SECONDS=60
 
-# Para testes: DB_URL_OVERRIDE=sqlite:///:memory:
+# Agente de IA
+LLM_API_KEY=<chave-deepseek>
+LLM_BASE_URL=https://api.deepseek.com
+
+# Import de módulos (opcional)
+IMPORT_DIR=
+
+# Skins snapshot (opcional — default: apps/frontend-webapp/skins)
+SKINS_DIR=
+
+# Container do banco (compose.postgres.yaml)
+POSTGRES_PASSWORD=<senha-real>
 ```
 
 ---
@@ -151,7 +146,7 @@ O `compose.yaml` define três serviços:
 | `api-sqlserver` | — (nenhuma; usa `network_mode: container:grindx-frontend`) | python:3.12-slim |
 | `api-postgres` | — (nenhuma; usa `network_mode: container:grindx-frontend`) | python:3.12-slim |
 
-As APIs **não expõem portas próprias** no host — elas publicam via `network_mode: "container:grindx-frontend"` (compartilham a rede/portas do frontend) e rodam com `user: "1001:1001"`. Env files ficam na **raiz do repositório** (`.env.postgres` e `.env.sqlserver`).
+As APIs **não expõem portas próprias** no host — elas publicam via `network_mode: "container:grindx-frontend"` (compartilham a rede/portas do frontend) e rodam com `user: "1001:1001"`. O **único** `.env` fica na **raiz do repositório** e é montado em `/app/.env` nos dois containers.
 
 O pacote `packages/` é copiado para a imagem (`/app/packages/`) e sobrescrito por bind mount em `compose.yaml` (`./packages:/app/packages:z`) para facilitar o desenvolvimento. Em produção standalone (sem compose), o `shared` já está embutido na imagem. O frontend é servido via Nginx oficial com cache de assets e gzip.
 
@@ -198,7 +193,7 @@ volumes:
   - ./.certs:/etc/nginx/certs:ro,z
 ```
 
-As APIs montam `.env.postgres`/`.env.sqlserver` (na raiz) em `/app/.env` e `./packages` em `/app/packages`.
+As APIs montam o `.env` da raiz em `/app/.env` e `./packages` em `/app/packages`.
 
 Os módulos do frontend já vêm embutidos na imagem (pasta `modules/` do Dockerfile); não há volume para `modules` no compose padrão.
 

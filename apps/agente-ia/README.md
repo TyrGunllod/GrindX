@@ -54,23 +54,23 @@ Agente de IA (apps/agente-ia — FastAPI, porta 8003)
 Pré-requisitos: Python 3.12+, PostgreSQL com extensão **pgvector**.
 
 ```bash
-# 1. Instalar dependências
-cd apps/agente-ia
+# 1. Da raiz do monorepo: criar o venv único e instalar dependências
 python -m venv .venv
 .\.venv\Scripts\activate          # Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r apps/agente-ia/requirements-dev.txt
 
-# 2. Configurar ambiente
+# 2. Configurar ambiente (na raiz do monorepo — .env único)
 copy .env.example .env            # preencher DATABASE_URL e LLM_API_KEY
 
 # 3. Subir
+cd apps/agente-ia
 uvicorn app.main:app --host 0.0.0.0 --port 8003
 ```
 
 Ou pelo Makefile (da raiz do GrindX):
 
 ```bash
-make venv-agente      # cria o .venv e instala deps
+make venv             # cria o .venv único na raiz e instala deps (torch incluso)
 make dev-agente       # uvicorn na porta 8003
 ```
 
