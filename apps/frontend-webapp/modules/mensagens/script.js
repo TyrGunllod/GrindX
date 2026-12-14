@@ -407,24 +407,15 @@ class MensagensController extends window.grindx.controllers.BaseController {
         for (const file of files) {
             const form = new FormData();
             form.append('file', file);
-            const url = window.grindx.api.buildApiUrl(`/mensagens/${mensagemId}/anexos`);
-            const resp = await fetch(url, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${this.token}` },
-                body: form
-            });
-            if (!resp.ok) throw new Error(`Falha ao anexar ${file.name}`);
+            await window.grindx.api.post(`/mensagens/${mensagemId}/anexos`, form, { rawBody: true });
         }
     }
 
     async downloadAnexo(mensagemId, anexoId, nome) {
         try {
-            const url = window.grindx.api.buildApiUrl(`/mensagens/${mensagemId}/anexos/${anexoId}/download`);
-            const resp = await fetch(url, {
-                headers: { Authorization: `Bearer ${this.token}` }
-            });
-            if (!resp.ok) throw new Error('Falha ao baixar anexo.');
-            const blob = await resp.blob();
+            const blob = await window.grindx.api.get(
+                `/mensagens/${mensagemId}/anexos/${anexoId}/download`, {}, { parse: 'blob' }
+            );
             const objUrl = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = objUrl;
