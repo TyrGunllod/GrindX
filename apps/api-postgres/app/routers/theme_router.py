@@ -418,7 +418,7 @@ def get_theme_history(
         413: {"model": ErrorResponse, "description": "Arquivo muito grande"},
     },
 )
-async def upload_font_or_icon(
+def upload_font_or_icon(
     file: UploadFile = File(...),
     type: str = Form("font"),
     current_user=Depends(require_role("admin")),
@@ -441,7 +441,7 @@ async def upload_font_or_icon(
         )
 
     # Read file content for magic bytes validation
-    content = await file.read()
+    content = file.file.read()
 
     # Validate file size (max 5MB)
     max_size = 5 * 1024 * 1024  # 5MB
@@ -494,7 +494,7 @@ async def upload_font_or_icon(
         413: {"model": ErrorResponse, "description": "Arquivo muito grande"},
     },
 )
-async def upload_logo(
+def upload_logo(
     theme_id: int,
     file: UploadFile = File(...),
     current_user=Depends(require_role("admin")),
@@ -512,7 +512,7 @@ async def upload_logo(
         )
 
     # Read file content for magic bytes validation
-    content = await file.read()
+    content = file.file.read()
 
     # Validate file size (max 5MB)
     max_size = 5 * 1024 * 1024  # 5MB
