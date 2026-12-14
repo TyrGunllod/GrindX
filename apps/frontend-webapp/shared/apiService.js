@@ -3,6 +3,16 @@
  */
 
 (function initApiService(globalScope) {
+    // Escapa dados da API antes de qualquer innerHTML (XSS stored)
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        })[c]);
+    }
     function createApiService(win) {
         const resolveUrl = (url) => {
             return url.startsWith('/') ? win.location.origin + url : url;
@@ -158,12 +168,13 @@
     }
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { createApiService };
+        module.exports = { createApiService, escapeHtml };
     }
 
     if (globalScope && globalScope.document) {
         globalScope.grindx = globalScope.grindx || {};
         globalScope.grindx.api = createApiService(globalScope);
         globalScope.grindx.ApiService = globalScope.grindx.api;
+        globalScope.grindx.escapeHtml = escapeHtml;
     }
 })(typeof window !== 'undefined' ? window : null);

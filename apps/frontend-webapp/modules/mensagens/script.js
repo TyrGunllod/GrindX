@@ -63,7 +63,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
             const items = (data.items || []).filter((u) => String(u.id) !== String(me.id));
             const select = document.getElementById('destinatarioSelect');
             select.innerHTML = items.map((u) =>
-                `<option value="${u.id}">${u.nome_completo || u.username}</option>`
+                `<option value="${u.id}">${window.grindx.escapeHtml(u.nome_completo || u.username)}</option>`
             ).join('');
         } catch (err) {
             console.error('Erro ao carregar destinatários:', err);
@@ -131,7 +131,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
                     <h3 class="msg-card-title">${this.escapeHtml(m.titulo)}</h3>
                 </div>
                 <div class="msg-card-meta">
-                    <span>${m.remetente_nome || 'Sistema'}</span>
+                    <span>${this.escapeHtml(m.remetente_nome || 'Sistema')}</span>
                     <span>${this.formatDate(m.criado_em)}</span>
                     ${m.quantidade_respostas > 0
                         ? `<span class="msg-card-replies"><i class="fas fa-reply"></i> ${m.quantidade_respostas}</span>` : ''}
@@ -231,7 +231,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
                     <h3 class="msg-card-title">${this.escapeHtml(m.titulo)}</h3>
                 </div>
                 <div class="msg-card-meta">
-                    <span>${m.remetente_nome || 'Sistema'}</span>
+                    <span>${this.escapeHtml(m.remetente_nome || 'Sistema')}</span>
                     <span>${this.formatDate(m.criado_em)}</span>
                     ${m.id === Number(this.threadId) ? '<span class="msg-card-replies">(mensagem principal)</span>' : ''}
                 </div>

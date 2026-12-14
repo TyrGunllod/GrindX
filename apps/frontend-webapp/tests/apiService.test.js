@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createApiService } = require('../shared/apiService.js');
+const { createApiService, escapeHtml } = require('../shared/apiService.js');
 
 function jsonResponse(status, body) {
     return {
@@ -81,6 +81,17 @@ test('401 ainda limpa a sessão e redireciona', async (t) => {
 
     t.mock.timers.tick(2000);
     assert.equal(win.top.location.href, 'index.html');
+});
+
+test('escapeHtml escapa os cinco caracteres perigosos', () => {
+    assert.equal(
+        escapeHtml('<img src=x onerror="alert(1)">'),
+        '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;'
+    );
+    assert.equal(escapeHtml("a'b"), 'a&#39;b');
+    assert.equal(escapeHtml('a&b'), 'a&amp;b');
+    assert.equal(escapeHtml(null), '');
+    assert.equal(escapeHtml(0), '0');
 });
 
 test('401 renova o token e repete a requisição com o token novo', async () => {
