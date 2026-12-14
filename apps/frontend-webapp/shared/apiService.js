@@ -101,7 +101,7 @@
             return refreshPromise;
         }
 
-        async function parseResponse(response) {
+        async function parseResponse(response, parseMode = 'json') {
             // Handle 204 No Content - no body expected
             if (response.status === 204) {
                 if (!response.ok) {
@@ -110,12 +110,22 @@
                 return null;
             }
 
+            if (parseMode === 'blob') return response.blob();
+            if (parseMode === 'text') return response.text();
+
             const contentType = response.headers.get('content-type') || '';
             const hasJson = contentType.includes('application/json');
             const payload = hasJson ? await response.json() : await response.text();
 
             if (!response.ok) {
-                const message = payload?.message || payload?.detail || payload || 'Erro na requisição';
+                let message = payload?.message || payload?.detail || payload || 'Erro na requisição';
+                // 422 do FastAPI: detail é lista de erros por campo
+                if (Array.isArray(payload?.detail)) {
+                    message = payload.detail
+                        .map((d) => d?.msg)
+                        .filter(Boolean)
+                        .join('; ') || 'Erro de validação';
+                }
                 throw new Error(message);
             }
 
@@ -128,7 +138,9 @@
                 params = {},
                 data,
                 auth = true,
-                headers = {}
+                headers = {},
+                rawBody = false,
+                parse = 'json',
             } = options;
             const requestHeaders = {
                 ...(auth ? authHeaders() : {}),
@@ -137,8 +149,13 @@
             const fetchOptions = { method, headers: requestHeaders };
 
             if (data !== undefined) {
-                requestHeaders['Content-Type'] = requestHeaders['Content-Type'] || 'application/json';
-                fetchOptions.body = JSON.stringify(data);
+                if (rawBody) {
+                    // FormData etc.: body cru, o browser define o boundary
+                    fetchOptions.body = data;
+                } else {
+                    requestHeaders['Content-Type'] = requestHeaders['Content-Type'] || 'application/json';
+                    fetchOptions.body = JSON.stringify(data);
+                }
             }
 
             const response = await win.fetch(buildApiUrl(endpoint, params), fetchOptions);
@@ -153,7 +170,7 @@
                 return request(endpoint, { ...options, _retried: true });
             }
 
-            return parseResponse(response);
+            return parseResponse(response, parse);
         }
 
         return {

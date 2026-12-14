@@ -57,10 +57,10 @@ Limite conhecido (`shortcut:` no código): dois logins simultâneos do mesmo usu
 
 Vive em `shared/apiService.js` (já incluído em toda página, já requireável/testável em Node): função pura que escapa `& < > " '`, exposta como `window.grindx.escapeHtml` e no `module.exports`. Copiar a lógica do `widget/widget.js:61-67` (que já faz certo). Aplicada nos ~15 sinks listados em C-03. Migrar o token para cookie `HttpOnly` fica no backlog.
 
-### D9 — apiService: 422 legível, refresh fail-closed, `rawBody`/`parse` (corrige M-10/M-11)
+### D9 — apiService: 422 legível, `rawBody`/`parse` (corrige M-10/M-11)
 
 - `parseResponse`: `detail` array → `detail.map(d => d?.msg).join('; ')`.
-- Erro de rede no refresh → `handleAuthFailure()` (logout limpo) em vez de erro genérico.
+- Erro de rede/500 no refresh: **preserva a sessão** (comportamento já estabelecido e testado no repo — decisão deliberada que venceu a versão inicial desta spec; problema transitório não deve deslogar).
 - `request()` aceita `rawBody: true` (body passa cru — FormData) e `parse: 'json' | 'blob' | 'text'`. Os 16 fetches crus migram para `window.grindx.api`.
 
 ### D10 — Higiene de eventos (corrige B-16/B-17)
