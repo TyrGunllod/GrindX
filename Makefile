@@ -67,7 +67,7 @@ endif
 dev-agente:
 ifeq ($(OS),Windows_NT)
 	@echo "Iniciando Agente IA na porta 8003..."
-	cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003
+	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agente.ps1
 else
 	@echo "Iniciando Agente IA na porta 8003..."
 	@nohup bash -c "cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003" > agente-ia.log 2>&1 < /dev/null &
@@ -85,10 +85,10 @@ endif
 dev-all:
 ifeq ($(OS),Windows_NT)
 	@echo "Subindo todos os servicos GrindX..."
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-postgres; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8002'"
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/api-sqlserver; $$env:PYTHONPATH=(Get-Item ..\..\packages).FullName; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8001'"
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd $(CURDIR); $(PY) -m http.server 8101 --directory apps/frontend-webapp --bind 0.0.0.0'"
-	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-Command', 'cd apps/agente-ia; ..\\..\\.venv\\Scripts\\python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/dev-postgres.ps1'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/dev-sqlserver.ps1'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/dev-frontend.ps1'"
+	pwsh -Command "Start-Process pwsh -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/dev-agente.ps1'"
 	@echo "Acesse: http://localhost:8101"
 else
 	@echo "Subindo todos os servicos GrindX em background..."
