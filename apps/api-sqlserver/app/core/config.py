@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     DB_URL_OVERRIDE: str = ""
 
     # --- JWT / Segurança (mesma chave da api-postgres para validação) ---
-    SECRET_KEY: str = "your-secret-key-here"  # Recomenda-se definir no .env
+    # Sem default: ausência derruba a API na inicialização (o validador abaixo roda)
+    SECRET_KEY: str
 
     @field_validator("SECRET_KEY")
     @classmethod
@@ -59,6 +60,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"SECRET_KEY tem entropia muito baixa ({entropy:.2f} bits/caractere). "
                 'Use uma chave aleatória: python -c "import secrets; print(secrets.token_hex(32))"'
+            )
+        return v
+
+    @field_validator("SECRET_KEY", mode="before")
+    @classmethod
+    def _secret_key_required(cls, v):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            raise ValueError(
+                "SECRET_KEY é obrigatória — defina no .env "
+                '(python -c "import secrets; print(secrets.token_hex(32))")'
             )
         return v
 
@@ -82,8 +93,13 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        """Retorna True se o ambiente é produção."""
-        return self.ENVIRONMENT == "production"
+        """Retorna True se o ambiente é produção (fail-closed)."""
+        return self.ENVIRONMENT.strip().lower() not in (
+            "development",
+            "dev",
+            "test",
+            "testing",
+        )
 
     @property
     def allowed_origins_list(self) -> list[str]:

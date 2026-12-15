@@ -42,18 +42,18 @@ class ThemeRepository:
         return self.db.get(CompanyTheme, theme_id)
 
     def create(self, theme: CompanyTheme) -> CompanyTheme:
-        """Cria um novo tema."""
+        """Cria um novo tema (commit fica a cargo do service)."""
         self.db.add(theme)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(theme)
         return theme
 
     def update(self, theme: CompanyTheme, **kwargs) -> CompanyTheme:
-        """Atualiza campos de um tema."""
+        """Atualiza campos de um tema (commit fica a cargo do service)."""
         for key, value in kwargs.items():
             if hasattr(theme, key):
                 setattr(theme, key, value)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(theme)
 
         # Invalida cache do tema ativo desta empresa
@@ -61,7 +61,7 @@ class ThemeRepository:
         return theme
 
     def activate_theme(self, theme_id: int, company_id: int) -> CompanyTheme:
-        """Ativa um tema e desativa todos os outros da mesma empresa."""
+        """Ativa um tema e desativa os outros da empresa (commit no service)."""
         self.db.query(CompanyTheme).filter(
             CompanyTheme.company_id == company_id
         ).update({"is_active": False})
@@ -72,7 +72,7 @@ class ThemeRepository:
         if theme.company_id != company_id:
             raise ValueError(f"Tema {theme_id} não pertence à empresa {company_id}")
         theme.is_active = True
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(theme)
 
         # Invalida cache do tema ativo desta empresa
@@ -80,7 +80,7 @@ class ThemeRepository:
         return theme
 
     def delete(self, theme_id: int) -> None:
-        """Deleta um tema. Não pode deletar tema ativo."""
+        """Deleta um tema. Não pode deletar tema ativo (commit no service)."""
         theme = self.db.get(CompanyTheme, theme_id)
         if theme is None:
             raise ValueError(f"Tema {theme_id} não encontrado")
@@ -89,4 +89,3 @@ class ThemeRepository:
                 "Não é possível deletar um tema ativo. Desative-o primeiro."
             )
         self.db.delete(theme)
-        self.db.commit()

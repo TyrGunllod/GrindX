@@ -114,11 +114,23 @@ class Settings(BaseSettings):
     # --- Rate Limiting ---
     RATE_LIMIT_REQUESTS: int = 100
     RATE_LIMIT_WINDOW_SECONDS: int = 60
+    LOGIN_RATE_LIMIT_REQUESTS: int = 5
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    TRUST_PROXY_HEADERS: bool = False
 
     @property
     def is_production(self) -> bool:
-        """Retorna True se o ambiente é produção."""
-        return self.ENVIRONMENT == "production"
+        """Retorna True se o ambiente é produção.
+
+        Fail-closed: qualquer nome fora da lista dev/teste é tratado como
+        produção (prod, staging, homolog e afins herdam o modo strict).
+        """
+        return self.ENVIRONMENT.strip().lower() not in (
+            "development",
+            "dev",
+            "test",
+            "testing",
+        )
 
     @property
     def allowed_origins_list(self) -> list[str]:

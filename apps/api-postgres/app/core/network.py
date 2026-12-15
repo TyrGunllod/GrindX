@@ -2,10 +2,11 @@
 
 
 def get_client_ip(request) -> str | None:
-    """Extrai o IP real do cliente, respeitando o header X-Forwarded-For.
+    """Extrai o IP real do cliente.
 
-    O nginx (frontend) repassa o IP original via X-Forwarded-For; sem o header
-    (ex.: acesso direto em dev), usa o IP do peer da conexão (request.client.host).
+    Confia no header X-Forwarded-For apenas quando TRUST_PROXY_HEADERS=True
+    (produção atrás do nginx). Em dev/acesso direto, o header é ignorado
+    porque pode ser forjado pelo cliente; usa o IP do peer da conexão.
 
     Args:
         request: Request do Starlette/FastAPI.
@@ -13,7 +14,10 @@ def get_client_ip(request) -> str | None:
     Returns:
         IP do cliente, ou None se não houver informação disponível.
     """
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip() or None
+    from app.core.config import settings
+
+    if settings.TRUST_PROXY_HEADERS:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip() or None
     return request.client.host if request.client else None

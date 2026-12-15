@@ -159,3 +159,26 @@ class TestUploadMagicBytes:
 
         assert response.status_code == 400
         assert "não corresponde" in response.json()["detail"].lower()
+
+
+class TestSvgLogoRejected:
+    """SVG como logo é stored XSS (script inline executável same-origin)."""
+
+    def test_upload_logo_rejects_svg(self, client, auth_headers_with_company):
+        from unittest.mock import MagicMock, patch
+
+        svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+        with patch("app.routers.theme_router.ThemeService") as mock_service_class:
+            mock_service = MagicMock()
+            mock_service_class.return_value = mock_service
+            mock_service.get_theme_by_id.return_value = {"company_id": 1}
+            mock_service.update_theme.return_value = _MOCK_THEME
+
+            response = client.post(
+                "/v1/themes/1/logo",
+                files={"file": ("logo.svg", io.BytesIO(svg), "image/svg+xml")},
+                headers=auth_headers_with_company,
+            )
+
+        assert response.status_code == 400
+        assert "svg" in response.json()["detail"].lower()

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.audit.context import audit_ip, audit_user_id
 from app.audit.models import AuditLog, Sessao
+from app.core.config import settings
 from app.models.usuario import Usuario
 
 
@@ -180,9 +181,10 @@ def test_sessoes_persistem_entre_requisicoes():
 
 
 def test_audit_registra_ip_real_via_x_forwarded_for(
-    client: TestClient, db_session: Session
+    client: TestClient, db_session: Session, monkeypatch
 ):
-    """O IP registrado na auditoria deve ser o real (X-Forwarded-For), não o do proxy."""
+    """Atrás de um proxy confiável, o IP auditado é o real (X-Forwarded-For)."""
+    monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", True)
     _criar_usuario(db_session, "adminxff")
     headers = _token(client, "adminxff")
     headers["X-Forwarded-For"] = "203.0.113.9, 10.0.0.1"
@@ -201,3 +203,28 @@ def test_audit_registra_ip_real_via_x_forwarded_for(
 
     logs = db_session.query(AuditLog).filter(AuditLog.ip == "203.0.113.9").all()
     assert len(logs) >= 1
+
+
+def test_audit_ignora_x_forwarded_for_sem_proxy_confiavel(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    """Sem TRUST_PROXY_HEADERS, X-Forwarded-For (forjável) não é usado."""
+    monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", False)
+    _criar_usuario(db_session, "adminxff2")
+    headers = _token(client, "adminxff2")
+    headers["X-Forwarded-For"] = "203.0.113.10, 10.0.0.1"
+
+    resp = client.post(
+        "/v1/usuarios",
+        headers=headers,
+        json={
+            "username": "comumxff2",
+            "email": "comumxff2@x.com",
+            "nome_completo": "Comum XFF 2",
+            "password": "senha123",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+    logs = db_session.query(AuditLog).filter(AuditLog.ip == "203.0.113.10").all()
+    assert len(logs) == 0

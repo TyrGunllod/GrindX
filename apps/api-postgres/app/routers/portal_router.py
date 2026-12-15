@@ -346,13 +346,15 @@ def deletar_modulo(
 
     db.query(UsuarioModulo).filter(UsuarioModulo.modulo_id == modulo_id).delete()
 
-    api_dir = Path(__file__).resolve().parent.parent.parent
+    db.delete(mod)
+    db.commit()
 
+    # Arquivos só depois do commit: falha de commit não pode deixar
+    # o módulo registrado no banco sem frontend
+    api_dir = Path(__file__).resolve().parent.parent.parent
     frontend_dir = api_dir.parent / "frontend-webapp" / "modules" / mod.slug
     if frontend_dir.exists():
         shutil.rmtree(frontend_dir)
 
-    db.delete(mod)
-    db.commit()
     invalidate(_portal_cache, _portal_lock, "abas:active")
     return None

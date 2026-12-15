@@ -347,9 +347,9 @@ def delete_theme(
     service: ThemeService = Depends(_get_theme_service),
 ) -> None:
     """Deleta um tema."""
-    _require_company_id(current_user)
+    company_id = _require_company_id(current_user)
     try:
-        service.delete_theme(theme_id)
+        service.delete_theme(theme_id, company_id=company_id)
     except NotFoundError:
         raise HTTPException(status_code=404, detail="Tema não encontrado")
     except ConflictError as e:
@@ -418,7 +418,7 @@ def get_theme_history(
         413: {"model": ErrorResponse, "description": "Arquivo muito grande"},
     },
 )
-async def upload_font_or_icon(
+def upload_font_or_icon(
     file: UploadFile = File(...),
     type: str = Form("font"),
     current_user=Depends(require_role("admin")),
@@ -441,7 +441,7 @@ async def upload_font_or_icon(
         )
 
     # Read file content for magic bytes validation
-    content = await file.read()
+    content = file.file.read()
 
     # Validate file size (max 5MB)
     max_size = 5 * 1024 * 1024  # 5MB
@@ -494,7 +494,7 @@ async def upload_font_or_icon(
         413: {"model": ErrorResponse, "description": "Arquivo muito grande"},
     },
 )
-async def upload_logo(
+def upload_logo(
     theme_id: int,
     file: UploadFile = File(...),
     current_user=Depends(require_role("admin")),
@@ -504,15 +504,16 @@ async def upload_logo(
     company_id = _require_company_id(current_user)
 
     # Validate file type (content_type check)
-    allowed_types = ["image/jpeg", "image/png", "image/svg+xml", "image/gif"]
+    # SVG não pode ser logo: navegável e executável same-origin (stored XSS)
+    allowed_types = ["image/jpeg", "image/png", "image/gif"]
     if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Tipo de arquivo não permitido. Tipos permitidos: {', '.join(allowed_types)}",
+            detail=f"Tipo de arquivo não permitido (SVG não é permitido). Tipos permitidos: {', '.join(allowed_types)}",
         )
 
     # Read file content for magic bytes validation
-    content = await file.read()
+    content = file.file.read()
 
     # Validate file size (max 5MB)
     max_size = 5 * 1024 * 1024  # 5MB

@@ -63,7 +63,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
             const items = (data.items || []).filter((u) => String(u.id) !== String(me.id));
             const select = document.getElementById('destinatarioSelect');
             select.innerHTML = items.map((u) =>
-                `<option value="${u.id}">${u.nome_completo || u.username}</option>`
+                `<option value="${u.id}">${window.grindx.escapeHtml(u.nome_completo || u.username)}</option>`
             ).join('');
         } catch (err) {
             console.error('Erro ao carregar destinatários:', err);
@@ -131,7 +131,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
                     <h3 class="msg-card-title">${this.escapeHtml(m.titulo)}</h3>
                 </div>
                 <div class="msg-card-meta">
-                    <span>${m.remetente_nome || 'Sistema'}</span>
+                    <span>${this.escapeHtml(m.remetente_nome || 'Sistema')}</span>
                     <span>${this.formatDate(m.criado_em)}</span>
                     ${m.quantidade_respostas > 0
                         ? `<span class="msg-card-replies"><i class="fas fa-reply"></i> ${m.quantidade_respostas}</span>` : ''}
@@ -231,7 +231,7 @@ class MensagensController extends window.grindx.controllers.BaseController {
                     <h3 class="msg-card-title">${this.escapeHtml(m.titulo)}</h3>
                 </div>
                 <div class="msg-card-meta">
-                    <span>${m.remetente_nome || 'Sistema'}</span>
+                    <span>${this.escapeHtml(m.remetente_nome || 'Sistema')}</span>
                     <span>${this.formatDate(m.criado_em)}</span>
                     ${m.id === Number(this.threadId) ? '<span class="msg-card-replies">(mensagem principal)</span>' : ''}
                 </div>
@@ -348,6 +348,8 @@ class MensagensController extends window.grindx.controllers.BaseController {
             this.toastWarning('Preencha título e texto.');
             return;
         }
+        const btnEnviar = document.getElementById('enviarMensagemBtn');
+        if (btnEnviar) btnEnviar.disabled = true;
         try {
             if (broadcast) {
                 const data = await window.grindx.api.post('/mensagens/broadcast', {
@@ -381,6 +383,8 @@ class MensagensController extends window.grindx.controllers.BaseController {
             await this.loadLista();
         } catch (err) {
             this.toastError(err);
+        } finally {
+            if (btnEnviar) btnEnviar.disabled = false;
         }
     }
 
@@ -407,24 +411,15 @@ class MensagensController extends window.grindx.controllers.BaseController {
         for (const file of files) {
             const form = new FormData();
             form.append('file', file);
-            const url = window.grindx.api.buildApiUrl(`/mensagens/${mensagemId}/anexos`);
-            const resp = await fetch(url, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${this.token}` },
-                body: form
-            });
-            if (!resp.ok) throw new Error(`Falha ao anexar ${file.name}`);
+            await window.grindx.api.post(`/mensagens/${mensagemId}/anexos`, form, { rawBody: true });
         }
     }
 
     async downloadAnexo(mensagemId, anexoId, nome) {
         try {
-            const url = window.grindx.api.buildApiUrl(`/mensagens/${mensagemId}/anexos/${anexoId}/download`);
-            const resp = await fetch(url, {
-                headers: { Authorization: `Bearer ${this.token}` }
-            });
-            if (!resp.ok) throw new Error('Falha ao baixar anexo.');
-            const blob = await resp.blob();
+            const blob = await window.grindx.api.get(
+                `/mensagens/${mensagemId}/anexos/${anexoId}/download`, {}, { parse: 'blob' }
+            );
             const objUrl = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = objUrl;

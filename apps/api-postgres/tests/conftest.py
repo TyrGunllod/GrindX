@@ -38,6 +38,16 @@ def _clear_cache():
     clear_all()
 
 
+@pytest.fixture(autouse=True)
+def _clear_rate_limit_storage():
+    """Limpa contadores de rate limiting entre testes (storage é singleton)."""
+    from app.middleware.rate_limit import _storage
+
+    _storage.reset()
+    yield
+    _storage.reset()
+
+
 _SCHEMA_TRANSLATE = {"iam": None, "portal": None, "catalogo": None, "org": None}
 
 # All bases share the same MetaData object
