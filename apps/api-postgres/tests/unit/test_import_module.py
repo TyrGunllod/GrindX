@@ -572,16 +572,22 @@ def migration_env(tmp_path):
     return api_dir, versions, import_dir
 
 
-def _run_copy_migration(api_dir, import_dir, current_rev):
+def _run_copy_migration(api_dir, import_dir, db_revs):
     with (
         patch("scripts.import_module._get_api_dir", return_value=api_dir),
         patch("scripts.import_module._get_import_dir", return_value=import_dir),
         patch(
-            "scripts.import_module._get_db_current_revision",
-            return_value=current_rev,
+            "scripts.import_module._get_db_revisions",
+            return_value=db_revs,
         ),
     ):
         copy_migration(import_dir)
+
+
+def _module_versions_dir(api_dir, module_name="pop_docs"):
+    dest = api_dir / "alembic" / "modulos" / module_name / "versions"
+    dest.mkdir(parents=True, exist_ok=True)
+    return dest
 
 
 class TestCopyMigration:
@@ -590,83 +596,89 @@ class TestCopyMigration:
         _write_source_migration(import_dir, "100_create.py")
         _write_source_migration(import_dir, "106_add.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="023a4c5d6e7f")
+        _run_copy_migration(api_dir, import_dir, {"023a4c5d6e7f"})
 
-        files = sorted(p.name for p in versions.glob("1*.py"))
+        module_dir = api_dir / "alembic" / "modulos" / "pop_docs" / "versions"
+        files = sorted(p.name for p in module_dir.glob("1*.py"))
         assert files == ["100_create.py", "101_add.py"]
-        first = (versions / "100_create.py").read_text(encoding="utf-8")
-        second = (versions / "101_add.py").read_text(encoding="utf-8")
+        first = (module_dir / "100_create.py").read_text(encoding="utf-8")
+        second = (module_dir / "101_add.py").read_text(encoding="utf-8")
         assert 'revision: str = "100"' in first
         assert 'down_revision: str | None = "023a4c5d6e7f"' in first
+        assert 'branch_labels: str | list[str] = "mod_pop_docs"' in first
         assert 'revision: str = "101"' in second
         assert 'down_revision: str | None = "100"' in second
 
     def test_reimport_nao_renumera_migrations_aplicadas(self, migration_env):
         api_dir, versions, import_dir = migration_env
+        module_dir = _module_versions_dir(api_dir)
         _write_migration(
-            versions / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
+            module_dir / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
         )
-        _write_migration(versions / "101_add.py", "101", "100", marker="pop_docs")
+        _write_migration(module_dir / "101_add.py", "101", "100", marker="pop_docs")
         _write_source_migration(import_dir, "100_create.py")
         _write_source_migration(import_dir, "106_add.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="101")
+        _run_copy_migration(api_dir, import_dir, {"101"})
 
-        assert sorted(p.name for p in versions.glob("1*.py")) == [
+        assert sorted(p.name for p in module_dir.glob("1*.py")) == [
             "100_create.py",
             "101_add.py",
         ]
-        assert 'revision: str = "100"' in (versions / "100_create.py").read_text(
+        assert 'revision: str = "100"' in (module_dir / "100_create.py").read_text(
             encoding="utf-8"
         )
-        assert 'revision: str = "101"' in (versions / "101_add.py").read_text(
+        assert 'revision: str = "101"' in (module_dir / "101_add.py").read_text(
             encoding="utf-8"
         )
 
     def test_reimport_acrescenta_apenas_migration_nova(self, migration_env):
         api_dir, versions, import_dir = migration_env
+        module_dir = _module_versions_dir(api_dir)
         _write_migration(
-            versions / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
+            module_dir / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
         )
-        _write_migration(versions / "101_add.py", "101", "100", marker="pop_docs")
+        _write_migration(module_dir / "101_add.py", "101", "100", marker="pop_docs")
         _write_source_migration(import_dir, "100_create.py")
         _write_source_migration(import_dir, "106_add.py")
         _write_source_migration(import_dir, "107_nova.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="101")
+        _run_copy_migration(api_dir, import_dir, {"101"})
 
-        files = sorted(p.name for p in versions.glob("1*.py"))
+        files = sorted(p.name for p in module_dir.glob("1*.py"))
         assert files == ["100_create.py", "101_add.py", "102_nova.py"]
-        new = (versions / "102_nova.py").read_text(encoding="utf-8")
+        new = (module_dir / "102_nova.py").read_text(encoding="utf-8")
         assert 'revision: str = "102"' in new
         assert 'down_revision: str | None = "101"' in new
 
     def test_banco_em_revisao_orfa_levanta_erro(self, migration_env):
         api_dir, versions, import_dir = migration_env
+        module_dir = _module_versions_dir(api_dir)
         _write_migration(
-            versions / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
+            module_dir / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
         )
         _write_source_migration(import_dir, "100_create.py")
 
         with (
             patch("scripts.import_module._get_api_dir", return_value=api_dir),
-            patch("scripts.import_module._get_db_current_revision", return_value="999"),
+            patch("scripts.import_module._get_db_revisions", return_value={"999"}),
         ):
             with pytest.raises(RuntimeError, match="999"):
                 copy_migration(import_dir)
 
     def test_reimport_arquiva_migration_nao_aplicada(self, migration_env):
         api_dir, versions, import_dir = migration_env
+        module_dir = _module_versions_dir(api_dir)
         _write_migration(
-            versions / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
+            module_dir / "100_create.py", "100", "023a4c5d6e7f", marker="pop_docs"
         )
-        _write_migration(versions / "101_add.py", "101", "100", marker="pop_docs")
+        _write_migration(module_dir / "101_add.py", "101", "100", marker="pop_docs")
         _write_source_migration(import_dir, "100_create.py")
         _write_source_migration(import_dir, "106_add.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="100")
+        _run_copy_migration(api_dir, import_dir, {"100"})
 
-        assert sorted(p.name for p in versions.glob("1*.py")) == [
+        assert sorted(p.name for p in module_dir.glob("1*.py")) == [
             "100_create.py",
             "101_add.py",
         ]
@@ -682,26 +694,31 @@ class TestCopyMigration:
         _write_source_migration(import_dir, "100_create.py")
         _write_source_migration(import_dir, "106_add.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="023a4c5d6e7f")
+        _run_copy_migration(api_dir, import_dir, {"023a4c5d6e7f"})
 
-        files = sorted(p.name for p in versions.glob("1*.py"))
+        module_dir = api_dir / "alembic" / "modulos" / "pop_docs" / "versions"
+        files = sorted(p.name for p in module_dir.glob("1*.py"))
         assert files == ["100_create.py", "101_add.py"]
         assert 'down_revision: str | None = "023a4c5d6e7f"' in (
-            versions / "100_create.py"
+            module_dir / "100_create.py"
         ).read_text(encoding="utf-8")
+        # legados em versions/ foram arquivados, não deixados para trás
+        assert sorted(p.name for p in versions.glob("*.py")) == ["023_native.py"]
 
-    def test_novo_modulo_encadeia_na_revisao_atual_de_outro_modulo(self, migration_env):
+    def test_novo_modulo_encadeia_no_head_nativo(self, migration_env):
         api_dir, versions, import_dir = migration_env
         _write_migration(
             versions / "100_outro.py", "100", "023a4c5d6e7f", marker="outro_mod"
         )
         _write_source_migration(import_dir, "100_create.py")
 
-        _run_copy_migration(api_dir, import_dir, current_rev="100")
+        _run_copy_migration(api_dir, import_dir, {"100"})
 
-        first = (versions / "101_create.py").read_text(encoding="utf-8")
+        module_dir = api_dir / "alembic" / "modulos" / "pop_docs" / "versions"
+        first = (module_dir / "101_create.py").read_text(encoding="utf-8")
         assert 'revision: str = "101"' in first
-        assert 'down_revision: str | None = "100"' in first
+        # branch independente: forka do head nativo, nunca do head de outro módulo
+        assert 'down_revision: str | None = "023a4c5d6e7f"' in first
 
 
 class TestSlugValidation:
@@ -781,7 +798,7 @@ class TestUpdateDetection:
             patch("scripts.import_module.register_dependency"),
             patch("scripts.import_module.register_alembic_import"),
             patch("scripts.import_module.run_migrations"),
-            patch("scripts.import_module._get_db_current_revision", return_value=None),
+            patch("scripts.import_module._get_db_revisions", return_value=set()),
             patch("scripts.import_module.register_menu"),
         ):
             mock_validate.return_value = {"module_name": "mod_x", "frontend_url": "x"}
@@ -945,7 +962,7 @@ class TestUpdateRegeneration:
             patch("scripts.import_module.copy_frontend"),
             patch("scripts.import_module.copy_migration"),
             patch("scripts.import_module.run_migrations"),
-            patch("scripts.import_module._get_db_current_revision", return_value="100"),
+            patch("scripts.import_module._get_db_revisions", return_value={"100"}),
             patch("scripts.import_module.register_menu"),
         ):
             result = import_module.import_module("mod_x", import_dir, force=True)
@@ -1038,8 +1055,9 @@ class TestRollback:
 
 class TestRemoveNewMigrations:
     def test_remove_apenas_migrations_novas_do_modulo(self, tmp_path):
-        versions = tmp_path / "versions"
-        versions.mkdir()
+        api_dir = tmp_path / "apps" / "api-postgres"
+        versions = api_dir / "alembic" / "versions"
+        versions.mkdir(parents=True)
         antiga = versions / "100_old.py"
         antiga.write_text('revision: str = "100"\n# mod_x\n', encoding="utf-8")
         outra = versions / "200_outro.py"
@@ -1049,7 +1067,8 @@ class TestRemoveNewMigrations:
         nova = versions / "101_new.py"
         nova.write_text('revision: str = "101"\n# mod_x\n', encoding="utf-8")
 
-        import_module._remove_new_migrations(versions, before, "mod_x")
+        with patch("scripts.import_module._get_api_dir", return_value=api_dir):
+            import_module._remove_new_migrations("mod_x", before)
 
         assert nova.exists() is False
         assert antiga.exists()

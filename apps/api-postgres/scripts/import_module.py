@@ -11,10 +11,10 @@ Processo:
     2. Faz backup dos arquivos que serão modificados
     3. Copia backend → app/modules/{module_name}/
     4. Copia frontend → packages/frontend-webapp/modules/{module_name}/
-    5. Copia migração → alembic/versions/
+    6. Copia migração → alembic/modulos/{module_name}/versions/ (branch label)
     6. Edita main.py (import + include_router)
     7. Edita alembic/env.py (import do model)
-    8. Roda alembic upgrade head
+    8. Roda alembic upgrade heads
     9. Registra em portal_modulos
 
 Args:
@@ -131,6 +131,7 @@ def backup_existing(manifest: dict, target_api: str = "postgres") -> Path | None
         api_dir / "app" / "main.py",
         api_dir / "app" / "auth" / "dependencies.py",
         api_dir / "alembic" / "env.py",
+        api_dir / "alembic.ini",
     ]
     for f in files_to_backup:
         if f.exists():
@@ -390,12 +391,13 @@ def _get_database_url() -> str | None:
     return url if url else None
 
 
-def _get_db_current_revision() -> str | None:
-    """Lê a revisão atual do banco direto de ``alembic_version``.
+def _get_db_revisions() -> set[str]:
+    """Lê todas as revisões do banco direto de ``alembic_version``.
 
-    Não usa o CLI do alembic de propósito: quando o banco aponta para uma
-    revisão que não existe mais nos arquivos, o CLI aborta antes de permitir
-    qualquer reconciliação.
+    Com múltiplos heads (branches de módulo), a tabela guarda uma linha por
+    head — lemos todas. Não usa o CLI do alembic de propósito: quando o banco
+    aponta para uma revisão que não existe mais nos arquivos, o CLI aborta
+    antes de permitir qualquer reconciliação.
     """
     from sqlalchemy import create_engine, text
     from sqlalchemy.exc import ProgrammingError
@@ -403,28 +405,130 @@ def _get_db_current_revision() -> str | None:
     database_url = _get_database_url()
     if not database_url:
         logger.warning("DATABASE_URL não encontrada; assumindo banco sem revisão")
-        return None
+        return set()
 
     engine = create_engine(database_url)
     try:
         with engine.connect() as conn:
             try:
-                row = conn.execute(
+                rows = conn.execute(
                     text("SELECT version_num FROM alembic_version")
-                ).first()
+                ).fetchall()
             except ProgrammingError:
                 # Banco novo, ainda sem tabela alembic_version.
-                return None
+                return set()
     finally:
         engine.dispose()
-    return row[0] if row else None
+    return {row[0] for row in rows}
+
+
+def _module_versions_dir(module_name: str) -> Path:
+    """Diretório de migrations do módulo (fora do versions/ do sistema)."""
+    return _get_api_dir() / "alembic" / "modulos" / module_name / "versions"
+
+
+def _branch_label(module_name: str) -> str:
+    """Branch label Alembic do módulo."""
+    return f"mod_{module_name}"
+
+
+def _version_locations_dirs() -> list[Path]:
+    """Todos os diretórios de migrations conhecidos (core + módulos)."""
+    api_dir = _get_api_dir()
+    dirs = [api_dir / "alembic" / "versions"]
+    modulos_base = api_dir / "alembic" / "modulos"
+    if modulos_base.exists():
+        dirs.extend(
+            d / "versions" for d in sorted(modulos_base.iterdir()) if d.is_dir()
+        )
+    return dirs
+
+
+def _all_revisions() -> set[str]:
+    """Todas as revisões conhecidas nos arquivos (core + todos os módulos)."""
+    revisions = set()
+    for dest_dir in _version_locations_dirs():
+        for filepath in dest_dir.glob("*.py"):
+            revision = _revision_of(filepath)
+            if revision:
+                revisions.add(revision)
+    return revisions
+
+
+def _archive_legacy_files(
+    legacy_files: list[Path],
+    core_versions: Path,
+    module_files: list[Path],
+    db_revs: set[str],
+) -> list[Path]:
+    """Arquiva migrations legadas do módulo em ``versions/``, de cima para baixo.
+
+    Mantém (com aviso) as que o banco referencia ou que são âncora
+    ``down_revision`` de um arquivo que sobrevive — sem elas o head do core
+    fica sem pai e todo comando alembic quebra. Retorna as mantidas.
+    """
+    pattern = r'^down_revision(?:\s*:\s*\w+(?:\s*\|\s*None)?)?\s*=\s*"([^"]+)"'
+
+    def refs_of(paths: list[Path]) -> set[str]:
+        refs = set()
+        for fp in paths:
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            match = re.search(pattern, content, re.MULTILINE)
+            if match:
+                refs.add(match.group(1))
+        return refs
+
+    def num(filepath: Path) -> int:
+        match = re.match(r"^(\d+)_", filepath.name)
+        return int(match.group(1)) if match else 0
+
+    kept: list[Path] = []
+    archived: set[Path] = set()
+    for filepath in sorted(legacy_files, key=num, reverse=True):
+        survivors = [fp for fp in core_versions.glob("*.py") if fp not in archived] + [
+            fp for fp in module_files if fp not in archived
+        ]
+        revision = _revision_of(filepath)
+        if revision in db_revs or revision in refs_of(survivors):
+            logger.warning(
+                "Migration legada %s ainda referenciada pelo banco ou pela "
+                "cadeia do core — mantida; limpe com o procedimento de "
+                "emergência (docs/DATABASE.md)",
+                filepath.name,
+            )
+            kept.append(filepath)
+            continue
+        dest = _archive_unapplied_migration(filepath)
+        logger.info("Migration legada arquivada em: %s", dest)
+        archived.add(filepath)
+    return kept
+
+
+def _highest_module_number() -> int:
+    """Maior número de prefixo de migration de módulo em qualquer diretório.
+
+    Numeração global única: dois módulos com o mesmo ``migration_start_number``
+    produziriam revision IDs duplicados, que o Alembic sobrescreve em silêncio.
+    """
+    highest = 99
+    for dest_dir in _version_locations_dirs():
+        for filepath in dest_dir.glob("*.py"):
+            match = re.match(r"^(\d{3,})_", filepath.name)
+            if match:
+                number = int(match.group(1))
+                if number > highest:
+                    highest = number
+    return highest
 
 
 def _archive_unapplied_migration(filepath: Path) -> Path:
     """Move uma migration não aplicada para o backup do import.
 
     Deixá-la em ``alembic/versions`` criaria múltiplos heads e quebraria
-    ``upgrade head``; apagá-la perderia o histórico.
+    ``upgrade heads``; apagá-la perderia o histórico.
     """
     dest_dir = _get_import_dir() / BACKUP_DIRNAME / "unapplied_migrations"
     dest = dest_dir / filepath.name
@@ -453,16 +557,6 @@ def _revision_of(filepath: Path) -> str | None:
     return match.group(1) if match else None
 
 
-def _all_revisions(dest_dir: Path) -> set[str]:
-    """Todas as revisões conhecidas nos arquivos de migration do projeto."""
-    revisions = set()
-    for filepath in dest_dir.glob("*.py"):
-        revision = _revision_of(filepath)
-        if revision:
-            revisions.add(revision)
-    return revisions
-
-
 def _module_migration_files(dest_dir: Path, module_name: str) -> list[Path]:
     """Migrations do módulo (numeradas >= 100), ordenadas pela numeração."""
     needle = module_name.lower()
@@ -480,20 +574,15 @@ def _module_migration_files(dest_dir: Path, module_name: str) -> list[Path]:
     return [filepath for _, filepath in sorted(found)]
 
 
-def _highest_numbered(dest_dir: Path, minimum: int = 100) -> int:
-    """Maior número de prefixo de migration >= ``minimum`` (ou minimum-1)."""
-    highest = minimum - 1
-    for filepath in dest_dir.glob("*.py"):
-        match = re.match(r"^(\d{3,})_", filepath.name)
-        if match:
-            number = int(match.group(1))
-            if number >= minimum and number > highest:
-                highest = number
-    return highest
+def _rewrite_migration(
+    content: str, revision: str, down_revision: str, branch_label: str | None
+) -> str:
+    """Reescreve revision/down_revision/branch_labels mantendo o restante.
 
-
-def _rewrite_migration(content: str, revision: str, down_revision: str) -> str:
-    """Reescreve ``revision``/``down_revision`` mantendo o restante do arquivo."""
+    ``branch_label`` só na primeira migration da branch (ponto de fork) —
+    as demais herdam a branch pela cadeia de ``down_revision``; o Alembic
+    rejeita o mesmo label em duas revisions.
+    """
     content = re.sub(
         r'^revision(?:\s*:\s*\w+(?:\s*\|\s*None)?)?\s*=\s*"[^"]*"',
         f'revision: str = "{revision}"',
@@ -508,39 +597,70 @@ def _rewrite_migration(content: str, revision: str, down_revision: str) -> str:
         count=1,
         flags=re.MULTILINE,
     )
+    if branch_label:
+        labels_line = f'branch_labels: str | list[str] = "{branch_label}"'
+    else:
+        labels_line = "branch_labels: str | list[str] | None = None"
+    labels_pattern = r"^branch_labels(?:\s*:\s*[^=]+)?\s*=\s*[^#\n]+"
+    if re.search(labels_pattern, content, flags=re.MULTILINE):
+        content = re.sub(
+            labels_pattern, labels_line, content, count=1, flags=re.MULTILINE
+        )
+    else:
+        content = re.sub(
+            r"^(down_revision[^\n]+\n)",
+            r"\1" + labels_line + "\n",
+            content,
+            count=1,
+            flags=re.MULTILINE,
+        )
     return content
 
 
-def _remove_new_migrations(
-    versions_dir: Path, before: set[Path], module_name: str
-) -> None:
-    """Remove migrations copiadas por esta execução (rollback de atualização)."""
-    if not versions_dir.exists():
-        return
-    for filepath in versions_dir.glob("*.py"):
-        if filepath in before:
+def _remove_new_migrations(module_name: str, before: set[Path]) -> None:
+    """Remove migrations copiadas por esta execução (rollback de atualização).
+
+    ``before`` cobre core ``versions/`` **e** o dir do módulo.
+    """
+    dirs = [_get_api_dir() / "alembic" / "versions", _module_versions_dir(module_name)]
+    for versions_dir in dirs:
+        if not versions_dir.exists():
             continue
-        content = filepath.read_text(encoding="utf-8", errors="ignore")
-        if module_name in filepath.name or module_name in content:
-            filepath.unlink(missing_ok=True)
-            logger.info("Migration nova removida no rollback: %s", filepath.name)
+        for filepath in versions_dir.glob("*.py"):
+            if filepath in before:
+                continue
+            content = filepath.read_text(encoding="utf-8", errors="ignore")
+            if module_name in filepath.name or module_name in content:
+                filepath.unlink(missing_ok=True)
+                logger.info("Migration nova removida no rollback: %s", filepath.name)
+
+
+_ORPHAN_RECOVERY_HINT = (
+    "Recuperação de emergência: compare `SELECT version_num FROM alembic_version` "
+    "com `alembic heads`, remova as linhas órfãs e reaplique:\n"
+    "    DELETE FROM alembic_version WHERE version_num IN ('<revision órfã>');\n"
+    "    make migrate\n"
+    "Detalhes em docs/DATABASE.md (Migrations de módulos)."
+)
 
 
 def copy_migration(import_dir: Path) -> None:
-    """Copia as migrations do módulo encadeando a partir da revisão atual.
+    """Copia as migrations do módulo para o dir próprio com branch label.
 
-    Regras:
-    - Banco na cadeia do módulo: mantém as migrations já aplicadas e acrescenta
-      apenas as novas (sem renumerar).
-    - Banco em outra revisão conhecida (ex.: head nativo): o módulo não está
-      aplicado, então as migrations antigas são substituídas e recriadas a
-      partir do head nativo.
-    - Banco em revisão órfã (não existe mais nos arquivos): reconcilia o
-      ``alembic_version`` para o head atual do módulo e mantém os arquivos.
+    Regras (branch independente ``mod_<nome>``, forking no head nativo):
+    - Branch do módulo aplicada (alguma revision do módulo em ``alembic_version``):
+      mantém as migrations aplicadas, arquiva as não aplicadas e encadeia as
+      novas a partir do head aplicado. Migrations aplicadas nunca são apagadas.
+    - Branch não aplicada: arquiva as antigas (dir do módulo + legados em
+      ``versions/``) e encadeia a nova cadeia no head nativo do sistema.
+    - Banco em revisão órfã (não existe em nenhum dir conhecido): recusa com
+      instrução de recuperação — nunca carimbar por cima de estado perdido.
+    - Migrations legadas em ``versions/`` cuja revision está no banco ficam
+      (senão o alembic ficaria sem resolver); as demais são arquivadas.
     """
     src_dir = import_dir / "migration"
     api_dir = _get_api_dir()
-    dest_dir = api_dir / "alembic" / "versions"
+    core_versions = api_dir / "alembic" / "versions"
 
     if not src_dir.exists():
         logger.warning("Diretório migration não encontrado: %s", src_dir)
@@ -553,85 +673,111 @@ def copy_migration(import_dir: Path) -> None:
         logger.warning("Nenhum arquivo de migration em %s", src_dir)
         return
 
-    native_rev = _get_last_native_revision(dest_dir)
+    manifest = json.loads((import_dir / "module.json").read_text(encoding="utf-8"))
+    module_name = manifest["module_name"]
+    start_num = int(manifest.get("migration_start_number", 100))
+    label = _branch_label(module_name)
+    module_dir = _module_versions_dir(module_name)
+
+    native_rev = _get_last_native_revision(core_versions)
     if not native_rev:
         logger.error("Nenhuma migration nativa encontrada para encadear")
         return
 
-    manifest = json.loads((import_dir / "module.json").read_text(encoding="utf-8"))
-    module_name = manifest["module_name"]
-    start_num = int(manifest.get("migration_start_number", 100))
+    db_revs = _get_db_revisions()
+    module_files = (
+        _module_migration_files(module_dir, module_name) if module_dir.exists() else []
+    )
+    legacy_files = _module_migration_files(core_versions, module_name)
+    known_revisions = _all_revisions()
 
-    current_rev = _get_db_current_revision()
-    module_files = _module_migration_files(dest_dir, module_name)
-    module_revs = {rev for rev in map(_revision_of, module_files) if rev}
+    applied_in_db = [
+        i + 1
+        for i, filepath in enumerate(module_files)
+        if _revision_of(filepath) in db_revs
+    ]
 
-    if current_rev and current_rev in module_revs:
-        # Reimport: banco já está na cadeia deste módulo.
-        applied_count = next(
-            (
-                index + 1
-                for index, filepath in enumerate(module_files)
-                if _revision_of(filepath) == current_rev
-            ),
-            len(module_files),
-        )
+    if applied_in_db:
+        # Branch aplicada: mantém até o head aplicado, arquiva o resto.
+        applied_count = applied_in_db[-1]
+        applied_head = _revision_of(module_files[applied_count - 1])
+        if len(migration_files) < applied_count:
+            raise RuntimeError(
+                f"O zip traz {len(migration_files)} migration(s) mas a branch "
+                f"'{label}' já tem {applied_count} aplicada(s) no banco. O zip "
+                "precisa repetir a cadeia já aplicada (migrations antigas) "
+                "seguidas das novas — reexporte o módulo completo com o "
+                "`make release` do projeto standalone."
+            )
         logger.info(
-            "Banco em %s (cadeia do módulo): %d migration(ões) aplicada(s) mantida(s)",
-            current_rev,
+            "Banco em %s (branch %s): %d migration(s) aplicada(s) mantida(s)",
+            applied_head,
+            label,
             applied_count,
         )
         for stale in module_files[applied_count:]:
             dest = _archive_unapplied_migration(stale)
             logger.info("Migration não aplicada arquivada em: %s", dest)
+        _archive_legacy_files(
+            legacy_files, core_versions, module_files[:applied_count], db_revs
+        )
         module_files = module_files[:applied_count]
-        chain_rev = _revision_of(module_files[-1]) if module_files else native_rev
-    elif current_rev is None or current_rev in _all_revisions(dest_dir):
-        # Banco em revisão conhecida fora da cadeia do módulo (head nativo ou
-        # de outro módulo): o módulo ainda não foi aplicado. Reinstala do zero.
-        for filepath in module_files:
-            filepath.unlink()
-            logger.info("Migration removida para reimport: %s", filepath.name)
-        module_files = []
-        applied_count = 0
-        chain_rev = current_rev or native_rev
-    elif module_files:
-        # Revisão órfã: o banco aponta para algo que não existe mais nos arquivos.
-        # Carimbar o head esconderia migrations não aplicadas — recusa a atualização.
-        head_rev = _revision_of(module_files[-1])
+        chain_rev = applied_head
+        applied_count_for_numbering = applied_count
+    elif db_revs - known_revisions:
+        orphan = sorted(db_revs - known_revisions)[0]
         raise RuntimeError(
-            f"Banco na revisão '{current_rev}', que não existe mais nos arquivos. "
-            f"Head do módulo '{module_name}': '{head_rev}'. "
-            "Resolva o alembic_version antes de atualizar."
+            f"O banco referencia a revision '{orphan}', que não existe mais nos "
+            f"arquivos de migração. {_ORPHAN_RECOVERY_HINT}"
         )
     else:
-        applied_count = 0
+        # Branch não aplicada: arquiva antigas (dir do módulo + legados).
+        for filepath in module_files:
+            dest = _archive_unapplied_migration(filepath)
+            logger.info("Migration não aplicada arquivada em: %s", dest)
+        _archive_legacy_files(legacy_files, core_versions, [], db_revs)
+        module_files = []
         chain_rev = native_rev
+        applied_count_for_numbering = 0
 
     next_num = max(
-        start_num + applied_count,
-        _highest_numbered(dest_dir) + 1,
+        start_num + applied_count_for_numbering,
+        _highest_module_number() + 1,
     )
+    module_dir.mkdir(parents=True, exist_ok=True)
 
-    for offset, source in enumerate(migration_files[applied_count:]):
+    # Revisions já dentro da branch do módulo: as que ficaram aplicadas
+    # (ou recém-escritas nesta execução) herdam o label — rotular de novo
+    # faz o Alembic rejeitar a branch inteira.
+    module_chain = {_revision_of(fp) for fp in module_files} - {None}
+
+    for offset, source in enumerate(migration_files[applied_count_for_numbering:]):
         rev_num = next_num + offset
         rev = str(rev_num).zfill(max(3, len(str(rev_num))))
 
         content = source.read_text(encoding="utf-8")
-        content = _rewrite_migration(content, rev, chain_rev)
+        content = _rewrite_migration(
+            content, rev, chain_rev, label if chain_rev not in module_chain else None
+        )
+        module_chain.add(rev)
 
         name = re.sub(r"^\d+_", "", source.name)
         new_name = f"{rev}_{name}"
-        dest_path = dest_dir / new_name
+        dest_path = module_dir / new_name
         dest_path.write_text(content, encoding="utf-8")
         logger.info(
-            "Migration copiada: %s -> %s (revision %s, down_revision %s)",
+            "Migration copiada: %s -> alembic/modulos/%s/versions/%s "
+            "(revision %s, down_revision %s, branch %s)",
             source.name,
+            module_name,
             new_name,
             rev,
             chain_rev,
+            label,
         )
         chain_rev = rev
+
+    _register_version_location(module_name)
 
 
 def register_router(manifest: dict, force: bool, main_py: Path | None = None) -> None:
@@ -881,6 +1027,82 @@ def register_alembic_import(
     logger.info("Imports registrados em alembic/env.py: %s", model_files)
 
 
+def _register_version_location(module_name: str) -> None:
+    """Adiciona o dir de migrations do módulo ao ``version_locations`` do ini.
+
+    Manipulação por linha (não configparser) para preservar comentários.
+    Idempotente: token já presente → no-op.
+    """
+    ini_path = _get_api_dir() / "alembic.ini"
+    if not ini_path.exists():
+        logger.warning("alembic.ini não encontrado em %s", ini_path)
+        return
+    token = f"%(here)s/alembic/modulos/{module_name}/versions"
+    core = "%(here)s/alembic/versions"
+    lines = ini_path.read_text(encoding="utf-8").splitlines(keepends=True)
+
+    for index, line in enumerate(lines):
+        if line.strip().startswith("version_locations"):
+            if token in line:
+                return
+            paths = line.rstrip("\r\n").split("=", 1)[1].strip()
+            lines[index] = (
+                f"version_locations = {os.pathsep.join([paths, token])}\r\n"
+                if "\r\n" in line
+                else f"version_locations = {os.pathsep.join([paths, token])}\n"
+            )
+            ini_path.write_text("".join(lines), encoding="utf-8")
+            return
+
+    # Primeiro módulo: cria as duas linhas após prepend_sys_path (seção [alembic]).
+    insert_at = None
+    for index, line in enumerate(lines):
+        if line.strip().startswith("prepend_sys_path"):
+            insert_at = index + 1
+            break
+    if insert_at is None:
+        for index, line in enumerate(lines):
+            if line.strip().startswith("[alembic]"):
+                insert_at = index + 1
+                break
+    block = [
+        "version_path_separator = os\n",
+        f"version_locations = {os.pathsep.join([core, token])}\n",
+    ]
+    lines[insert_at:insert_at] = block
+    ini_path.write_text("".join(lines), encoding="utf-8")
+    logger.info("version_locations atualizado no alembic.ini: %s", token)
+
+
+def _unregister_version_location(module_name: str) -> None:
+    """Remove o dir do módulo do ``version_locations``; sem módulos, limpa as linhas."""
+    ini_path = _get_api_dir() / "alembic.ini"
+    if not ini_path.exists():
+        return
+    token = f"%(here)s/alembic/modulos/{module_name}/versions"
+    core = "%(here)s/alembic/versions"
+    lines = ini_path.read_text(encoding="utf-8").splitlines(keepends=True)
+
+    for index, line in enumerate(lines):
+        if line.strip().startswith("version_locations") and token in line:
+            paths = line.rstrip("\r\n").split("=", 1)[1].strip()
+            remaining = [p for p in paths.split(os.pathsep) if p != token]
+            if remaining == [core]:
+                # Só o core sobra: remove as duas linhas do ini.
+                remaining_lines = [
+                    kept
+                    for kept in lines
+                    if not kept.strip().startswith("version_locations")
+                    and not kept.strip().startswith("version_path_separator")
+                ]
+                lines = remaining_lines
+            else:
+                eol = "\r\n" if "\r\n" in line else "\n"
+                lines[index] = f"version_locations = {os.pathsep.join(remaining)}{eol}"
+            ini_path.write_text("".join(lines), encoding="utf-8")
+            return
+
+
 def _get_venv_python() -> str:
     """Retorna o caminho do Python do venv único da raiz, se existir."""
     venv_python = _get_monorepo_root() / ".venv" / "Scripts" / "python.exe"
@@ -892,13 +1114,100 @@ def _get_venv_python() -> str:
     return sys.executable
 
 
-def run_migrations() -> None:
+def _module_tables_state(db_url: str, tables: list, schema: str | None) -> str:
+    """Estado das tabelas do módulo no banco: 'all' | 'none' | 'partial'.
+
+    Usa o inspector (funciona em PostgreSQL e SQLite nos testes; para SQLite
+    o schema é ignorado, pois não há schemas qualificados).
+    """
+    from sqlalchemy import create_engine, inspect
+
+    engine = create_engine(db_url)
+    try:
+        inspector = inspect(engine)
+        if engine.dialect.name == "sqlite":
+            existing = set(inspector.get_table_names())
+        elif schema:
+            existing = set(inspector.get_table_names(schema=schema))
+        else:
+            existing = set(inspector.get_table_names())
+    finally:
+        engine.dispose()
+    present = [t for t in tables if t in existing]
+    if not present:
+        return "none"
+    if len(present) == len(tables):
+        return "all"
+    return "partial"
+
+
+def run_migrations(module_name: str) -> None:
+    """Executa as migrations do sistema + módulos (ou adota via stamp).
+
+    A decisão vive aqui — o CLI do import e o runner em background do router
+    chamam o mesmo caminho:
+    - Branch do módulo aplicada (ou tabelas ausentes) → ``alembic upgrade heads``.
+    - Branch não aplicada e TODAS as tabelas do manifest existem (módulo re-
+      importado sobre tables órfãs de chain, ex. pós-recuperação do incidente)
+      → ``alembic stamp mod_<nome>@head``, com aviso de que mudanças de schema
+      novas ficam pendentes de revisão manual.
+    - Tabelas parcialmente existentes ou manifest sem ``tables`` → recusa.
+    """
     api_dir = _get_api_dir()
     python_exe = _get_venv_python()
+    cmd = [python_exe, "-m", "alembic", "upgrade", "heads"]
+
+    manifest_path = api_dir / "app" / "modules" / module_name / "module.json"
+    manifest = None
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("module.json do backend ilegível: %s", exc)
+
+    db_revs = _get_db_revisions()
+    module_revs = {
+        rev
+        for filepath in _module_versions_dir(module_name).glob("*.py")
+        if (rev := _revision_of(filepath))
+    }
+    if manifest and not (db_revs & module_revs):
+        tables = manifest.get("tables") or []
+        if not tables:
+            raise RuntimeError(
+                f"module.json de '{module_name}' sem 'tables'. Adicione a lista "
+                "de tabelas do módulo ao manifesto — sem ela não há como decidir "
+                "com segurança entre stamp e create."
+            )
+        state = _module_tables_state(
+            _get_database_url(), tables, manifest.get("schema_name")
+        )
+        if state == "all":
+            logger.warning(
+                "Tabelas de '%s' já existem no banco sem rastreio da branch — "
+                "adotando via stamp. Mudanças de schema da nova versão além das "
+                "já aplicadas ficam pendentes: revise antes de depender delas.",
+                module_name,
+            )
+            cmd = [
+                python_exe,
+                "-m",
+                "alembic",
+                "stamp",
+                f"{_branch_label(module_name)}@head",
+            ]
+        elif state == "partial":
+            raise RuntimeError(
+                f"Tabelas de '{module_name}' parcialmente existentes no banco — "
+                "estado inconsistente: nem stamp nem create é seguro. Resolva "
+                "manualmente (dropar as tabelas do módulo ou stampar a branch) "
+                "antes de importar."
+            )
+
     logger.info("Usando Python: %s", python_exe)
     try:
         result = subprocess.run(
-            [python_exe, "-m", "alembic", "upgrade", "head"],
+            cmd,
             cwd=api_dir,
             capture_output=True,
             text=True,
@@ -913,8 +1222,13 @@ def run_migrations() -> None:
     except KeyboardInterrupt:
         raise RuntimeError("Migration interrompida pelo usuário.")
     if result.returncode != 0:
+        hint = ""
+        if "Can't locate revision" in (
+            result.stderr or ""
+        ) or "Can't locate revision" in (result.stdout or ""):
+            hint = f"\n{_ORPHAN_RECOVERY_HINT}"
         raise RuntimeError(
-            f"Migration falhou:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
+            f"Migration falhou:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}{hint}"
         )
     logger.info("Migrations executadas com sucesso")
 
@@ -952,6 +1266,8 @@ def rollback(
             dest = api_dir / "app" / "auth" / "dependencies.py"
         elif f.name == "env.py":
             dest = api_dir / "alembic" / "env.py"
+        elif f.name == "alembic.ini":
+            dest = api_dir / "alembic.ini"
         else:
             continue
         shutil.copy2(f, dest)
@@ -1063,9 +1379,10 @@ def import_module(
 
         if not dry_run:
             if target_api != "sqlserver":
-                migrations_before = (
-                    set(versions_dir.glob("*.py")) if versions_dir.exists() else set()
-                )
+                module_dir = _module_versions_dir(module_name)
+                migrations_before = set(versions_dir.glob("*.py"))
+                if module_dir.exists():
+                    migrations_before |= set(module_dir.glob("*.py"))
                 copy_migration(import_dir)
         steps.append("Migration copiada")
         _tick = _log_step("copy_migration", _tick)
@@ -1100,9 +1417,11 @@ def import_module(
                 steps.append("Migração adiada (executada em segundo plano)")
             else:
                 if not dry_run:
-                    run_migrations()
-                    rev = _get_db_current_revision()
-                    steps.append(f"Schema na revisão {rev or 'desconhecida'}")
+                    run_migrations(module_name)
+                    revs = sorted(_get_db_revisions())
+                    steps.append(
+                        f"Schema nas revisões: {', '.join(revs) or 'desconhecidas'}"
+                    )
                 steps.append("Migrations executadas")
         elif is_frontend_only:
             steps.append("Módulo frontend-only — sem migrações")
@@ -1121,7 +1440,7 @@ def import_module(
         if not dry_run and backup_path:
             rollback(backup_path, module_name, target_api)
         if migrations_before is not None:
-            _remove_new_migrations(versions_dir, migrations_before, module_name)
+            _remove_new_migrations(module_name, migrations_before)
         return {"success": False, "steps": steps, "error": str(e)}
 
 
@@ -1241,6 +1560,30 @@ def _clean_registrations(module_name: str, steps: list[str]) -> None:
         steps.append("Dependencias removidas do requirements.txt")
 
 
+def _delete_module_db_rows(revisions: list, database_url: str) -> None:
+    """Remove as linhas da branch do módulo de ``alembic_version``.
+
+    Seguro: branches de módulo são independentes — nenhuma outra branch
+    depende delas. Tabela inexistente (banco novo) é ignorada.
+    """
+    from sqlalchemy import bindparam, create_engine, text
+    from sqlalchemy.exc import ProgrammingError
+
+    engine = create_engine(database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "DELETE FROM alembic_version WHERE version_num IN :revs"
+                ).bindparams(bindparam("revs", expanding=True)),
+                {"revs": revisions},
+            )
+    except ProgrammingError:
+        logger.info("alembic_version não existe no banco — nada a remover")
+    finally:
+        engine.dispose()
+
+
 def remove_module(module_name: str) -> dict:
     """Remove um módulo importado, limpando todos os registros."""
     if module_name in MODULOS_SISTEMA:
@@ -1255,6 +1598,57 @@ def remove_module(module_name: str) -> dict:
 
     frontend_dirs = []
     has_migrations = False
+
+    versions_dirs = [
+        api_dir / "alembic" / "versions"
+        for sub_api in ["api-postgres", "api-sqlserver"]
+        if (api_dir := monorepo_root / "apps" / sub_api).exists()
+    ]
+
+    # Revisões do módulo (dir novo + legados) ANTES de apagar QUALQUER arquivo —
+    # desinstalar deixando a linha em alembic_version recriaria o incidente
+    # ("Can't locate revision").
+    module_revisions = []
+    module_versions = _module_versions_dir(module_name)
+    if module_versions.exists():
+        module_revisions.extend(
+            rev for f in module_versions.glob("*.py") if (rev := _revision_of(f))
+        )
+    for versions_dir in versions_dirs:
+        if not versions_dir.exists():
+            continue
+        for f in versions_dir.glob("*.py"):
+            if module_name in f.name or _module_in_file_content(f, module_name):
+                rev = _revision_of(f)
+                if rev:
+                    module_revisions.append(rev)
+
+    # Ordem segura: primeiro o registro do banco, depois os arquivos.
+    database_url = _get_database_url()
+    if module_revisions and database_url:
+        try:
+            _delete_module_db_rows(module_revisions, database_url)
+            steps.append(
+                f"Branch removida do alembic_version: {sorted(set(module_revisions))}"
+            )
+        except Exception as exc:
+            logger.error("Banco inacessível ao remover '%s': %s", module_name, exc)
+            return {
+                "success": False,
+                "steps": steps,
+                "error": (
+                    "Banco inacessível — remoção abortada para não deixar "
+                    f"revision órfã ({sorted(set(module_revisions))}). "
+                    "Verifique a conexão e tente de novo."
+                ),
+            }
+    elif module_revisions:
+        logger.warning(
+            "DATABASE_URL não configurada: a linha da branch não foi removida do "
+            "banco. Se as migrations foram aplicadas, execute: "
+            "DELETE FROM alembic_version WHERE version_num IN (%s);",
+            ", ".join(f"'{r}'" for r in sorted(set(module_revisions))),
+        )
 
     # Tenta backend em api-postgres e api-sqlserver
     for sub_api in ["api-postgres", "api-sqlserver"]:
@@ -1286,11 +1680,6 @@ def remove_module(module_name: str) -> dict:
         _clean_main_py(api_dir / "app" / "main.py", module_name, steps)
 
     # Scan migrations independente de module.json (cobre migracoes orfas)
-    versions_dirs = [
-        api_dir / "alembic" / "versions"
-        for sub_api in ["api-postgres", "api-sqlserver"]
-        if (api_dir := monorepo_root / "apps" / sub_api).exists()
-    ]
     if not has_migrations:
         has_migrations = any(
             _module_in_file_content(f, module_name)
@@ -1323,6 +1712,19 @@ def remove_module(module_name: str) -> dict:
                 if module_name in f.name or _module_in_file_content(f, module_name):
                     f.unlink()
                     steps.append(f"Migration removida: {f.name}")
+
+    # Dir próprio do módulo (layout branch_labels) — NUNCA o modulos/ inteiro:
+    # outros módulos instalados dependem dos próprios arquivos.
+    if module_versions.exists():
+        shutil.rmtree(module_versions.parent)
+        modulos_base = module_versions.parent.parent
+        try:
+            modulos_base.rmdir()  # remove modulos/ se ficou vazio
+        except OSError:
+            pass
+        steps.append(f"Migrations removidas: alembic/modulos/{module_name}/")
+        _unregister_version_location(module_name)
+        steps.append("version_locations removido do alembic.ini")
 
     _clean_registrations(module_name, steps)
 

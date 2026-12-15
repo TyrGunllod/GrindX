@@ -72,8 +72,8 @@ Copie `.env.example` **da raiz do monorepo** para `.env` (na raiz) e ajuste as c
 ### 3. Banco de Dados
 
 ```powershell
-# Rodar migrações
-python manage_db.py upgrade head
+# Rodar migrações (sistema + módulos, todas as heads)
+python manage_db.py upgrade heads
 
 # Popular dados iniciais (admin/admin123)
 python seed.py

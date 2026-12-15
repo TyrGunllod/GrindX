@@ -33,16 +33,18 @@ O importador executa steps automaticamente. O fluxo depende do campo `target_api
 
 **Para módulos PostgreSQL (padrão):**
 1. Valida o `module.json`
-2. Faz backup dos arquivos que serão modificados
+2. Faz backup dos arquivos que serão modificados (incluindo `alembic.ini`)
 3. Copia o backend para `app/modules/{module_name}/`
 4. Mescla os requirements do módulo
 5. Copia o frontend para `modules/{module_name}/`
-6. Copia migrations para `alembic/versions/`
+6. Copia migrations para `alembic/modulos/{module_name}/versions/` com `branch_labels = "mod_{module_name}"` (branch Alembic independente, forking no head do sistema; numeração globalmente única) e registra o dir no `version_locations` do `alembic.ini`
 7. Registra as rotas em `main.py`
 8. Registra a dependency factory em `auth/dependencies.py`
 9. Registra o import do model em `alembic/env.py`
 10. Registra no menu
-11. Agenda a migração `alembic upgrade head` em **segundo plano**
+11. Executa as migrations: `alembic upgrade heads` (import por CLI) ou agenda em **segundo plano** (import via API/router)
+
+> A decisão stamp vs upgrade fica em `run_migrations(module_name)`: branch do módulo já aplicada ou tabelas ausentes → `upgrade heads`; branch não aplicada e **todas** as tabelas do manifest já existem (ex.: módulo re-importado após a recuperação do incidente) → `alembic stamp mod_{module_name}@head` com aviso; tabelas parciais ou manifest sem `tables` → recusa com instrução.
 
 > A migração roda em background — o script registra `"Migração adiada (executada em segundo plano)"` e o router adiciona `"Migrações agendadas em segundo plano"`.
 
@@ -50,7 +52,7 @@ O importador executa steps automaticamente. O fluxo depende do campo `target_api
 - Copia o backend para `apps/api-sqlserver/app/modules/{module_name}/`
 - Registra as rotas no `main.py` do api-sqlserver
 - **Pula** migration, dependency factory e alembic/env.py (não aplicável)
-- **Pula** `alembic upgrade head` (sem schema para gerenciar)
+- **Pula** `alembic upgrade heads` (sem schema para gerenciar)
 - **Pula** o backup (`backup_existing` retorna `None` — "backup desnecessário")
 
 ---
@@ -355,7 +357,12 @@ Resposta (sucesso — ~11 etapas para módulos PostgreSQL):
 }
 ```
 
-> A migração Alembic roda **em segundo plano**; o router adiciona a etapa `"Migrações agendadas em segundo plano"`. Para módulos `sqlserver`, o backup é **pulado** (`backup_existing` retorna `None` — "backup desnecessário").
+> A migração roda **em segundo plano** via `alembic upgrade heads` (ou `alembic stamp mod_<nome>@head` na adoção); o router adiciona a etapa `"Migrações agendadas em segundo plano"`. Para módulos `sqlserver`, o backup é **pulado** (`backup_existing` retorna `None` — "backup desnecessário").
+
+#### Atualização e desinstalação de módulos (migrations)
+
+- **Atualização**: as migrations antigas do módulo **nunca são apagadas** (só as não aplicadas são arquivadas em `import/.backup/unapplied_migrations/`) — a branch continua resolvendo, sem revision órfã ao trocar de versão.
+- **Desinstalação** (`--remove` ou `DELETE /v1/import/{module_name}`): remove a **linha da branch em `alembic_version`** (SQL direto — seguro, pois branches de módulo são independentes), o dir `alembic/modulos/<nome>/`, a entrada no `version_locations` do `alembic.ini` e as migrations legadas em `versions/`. As tabelas de dados **ficam** no banco. Se o banco estiver inacessível, a remoção é **abortada** (nada é apagado); sem `DATABASE_URL`, a remoção segue só nos arquivos com o SQL de emergência no log.
 
 #### Executar o script importador diretamente
 
