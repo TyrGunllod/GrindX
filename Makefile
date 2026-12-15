@@ -43,7 +43,7 @@ ifeq ($(OS),Windows_NT)
 	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-postgres.ps1 -Port $(if $(PORT),$(PORT),8002)
 else
 	@echo "Iniciando API Postgres na porta $(if $(PORT),$(PORT),8002)..."
-	@nohup bash -c "cd apps/api-postgres && $(PP_APP) $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8002)" > api-postgres.log 2>&1 < /dev/null &
+	@nohup bash -c "cd apps/api-postgres && $(PP_APP) $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8002)" > api-postgres.log 2>&1 < /dev/null &
 endif
 
 dev-sqlserver:
@@ -52,7 +52,7 @@ ifeq ($(OS),Windows_NT)
 	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-sqlserver.ps1 -Port $(if $(PORT),$(PORT),8001)
 else
 	@echo "Iniciando API SQL Server na porta $(if $(PORT),$(PORT),8001)..."
-	@nohup bash -c "cd apps/api-sqlserver && $(PP_APP) $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8001)" > api-sqlserver.log 2>&1 < /dev/null &
+	@nohup bash -c "cd apps/api-sqlserver && $(PP_APP) $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8001)" > api-sqlserver.log 2>&1 < /dev/null &
 endif
 
 dev-frontend:
