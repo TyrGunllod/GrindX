@@ -44,6 +44,7 @@ make dev-frontend      # http.server porta 8101 (Win: scripts/dev-frontend.ps1)
 make dev-agente        # uvicorn porta 8003 (agente de IA / RAG)
 make dev-all           # todos (terminais separados via pwsh no Windows)
 make dev-kill-port     # Win: remove portproxy rules nas portas dev (req admin)
+# Override de porta em qualquer dev-*: make dev-postgres PORT=8012 (idem dev-frontend PORT=8111)
 make migrate           # alembic upgrade heads (sistema + módulos, via branches)
 make seed              # popula dados iniciais
 make test-all          # pytest de todas as APIs + shared + raiz

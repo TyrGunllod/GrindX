@@ -39,38 +39,38 @@ endif
 
 dev-postgres:
 ifeq ($(OS),Windows_NT)
-	@echo "Iniciando API Postgres na porta 8002..."
-	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-postgres.ps1
+	@echo "Iniciando API Postgres na porta $(if $(PORT),$(PORT),8002)..."
+	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-postgres.ps1 -Port $(if $(PORT),$(PORT),8002)
 else
-	@echo "Iniciando API Postgres na porta 8002..."
-	@nohup bash -c "cd apps/api-postgres && $(PP_APP) $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8002" > api-postgres.log 2>&1 < /dev/null &
+	@echo "Iniciando API Postgres na porta $(if $(PORT),$(PORT),8002)..."
+	@nohup bash -c "cd apps/api-postgres && $(PP_APP) $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8002)" > api-postgres.log 2>&1 < /dev/null &
 endif
 
 dev-sqlserver:
 ifeq ($(OS),Windows_NT)
-	@echo "Iniciando API SQL Server na porta 8001..."
-	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-sqlserver.ps1
+	@echo "Iniciando API SQL Server na porta $(if $(PORT),$(PORT),8001)..."
+	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-sqlserver.ps1 -Port $(if $(PORT),$(PORT),8001)
 else
-	@echo "Iniciando API SQL Server na porta 8001..."
-	@nohup bash -c "cd apps/api-sqlserver && $(PP_APP) $(VENV_PY) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8001" > api-sqlserver.log 2>&1 < /dev/null &
+	@echo "Iniciando API SQL Server na porta $(if $(PORT),$(PORT),8001)..."
+	@nohup bash -c "cd apps/api-sqlserver && $(PP_APP) $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8001)" > api-sqlserver.log 2>&1 < /dev/null &
 endif
 
 dev-frontend:
 ifeq ($(OS),Windows_NT)
-	@echo "Iniciando Frontend na porta 8101..."
-	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-frontend.ps1
+	@echo "Iniciando Frontend na porta $(if $(PORT),$(PORT),8101)..."
+	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-frontend.ps1 -Port $(if $(PORT),$(PORT),8101)
 else
-	@echo "Iniciando Frontend na porta 8101..."
-	@nohup $(PY) -m http.server 8101 --directory apps/frontend-webapp --bind 0.0.0.0 > frontend.log 2>&1 < /dev/null &
+	@echo "Iniciando Frontend na porta $(if $(PORT),$(PORT),8101)..."
+	@nohup $(PY) -m http.server $(if $(PORT),$(PORT),8101) --directory apps/frontend-webapp --bind 0.0.0.0 > frontend.log 2>&1 < /dev/null &
 endif
 
 dev-agente:
 ifeq ($(OS),Windows_NT)
-	@echo "Iniciando Agente IA na porta 8003..."
-	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agente.ps1
+	@echo "Iniciando Agente IA na porta $(if $(PORT),$(PORT),8003)..."
+	pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agente.ps1 -Port $(if $(PORT),$(PORT),8003)
 else
-	@echo "Iniciando Agente IA na porta 8003..."
-	@nohup bash -c "cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8003" > agente-ia.log 2>&1 < /dev/null &
+	@echo "Iniciando Agente IA na porta $(if $(PORT),$(PORT),8003)..."
+	@nohup bash -c "cd apps/agente-ia && $(VENV_PY_APP) -m uvicorn app.main:app --reload --host 0.0.0.0 --port $(if $(PORT),$(PORT),8003)" > agente-ia.log 2>&1 < /dev/null &
 endif
 
 dev-https:
