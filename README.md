@@ -72,6 +72,9 @@ python -m http.server 8101 --directory apps/frontend-webapp
 
 Acesse em `http://localhost:8101`.
 
+> Porta ocupada? Suba em outra: `make dev-postgres PORT=8012` — o override vale para qualquer `make dev-*` (ex.: `make dev-frontend PORT=8111`).
+> API em outra porta/host? O card de login tem o bloco **"Configurar API"** — informe a URL completa (ex.: `http://192.168.25.39:8012/v1`), salvar e recarregar. Fica em `localStorage` e vale para o portal todo (detalhes em `docs/SETUP.md`).
+
 ### HTTPS (Desenvolvimento Local)
 
 ```bash

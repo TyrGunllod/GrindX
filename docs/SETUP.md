@@ -341,6 +341,10 @@ podman-compose up -d
 
 > A ordem dos scripts é obrigatória: `config.js` → `app.js` → `apiService.js` → `baseController.js` → `script.js`. O `config.js` define a URL base da API e deve vir antes do `app.js`.
 
+### Configurar o endereço da API (tela de login)
+
+Quando a API não estiver na porta padrão (`:8002`), o card de login tem o bloco **"Configurar API"**: informe a URL completa (ex.: `http://192.168.25.39:8012/v1`) e clique em **Salvar e recarregar**. O valor fica em `localStorage` (por origem do browser) e vale para login, dashboard e módulos em iframe; campo vazio + salvar restaura o padrão. A ordem de resolução em `shared/config.js`: `window.__GRINDX_API_URL` (injetado no deploy) → `localStorage` → gate onrender.com → fallback `:8002`. A API precisa aceitar o origin do frontend no `CORS_ORIGINS`.
+
 4. Cadastrar a URL do módulo no painel de **Módulos & Abas** dentro do portal
 
 > As **Abas** suportam `parent_id` para aninhamento hierárquico (sub-abas). Ao cadastrar uma aba, é possível definir uma aba pai para criar sub-menus.
