@@ -32,14 +32,14 @@ Comandos:
 
 | Comando | Efeito |
 |---|---|
-| `alembic heads` | head do sistema + head de cada módulo |
+| `alembic heads` | tip de cada branch. **Nuance**: a branch do módulo forka do head do sistema — até existir a próxima migration do sistema (026+), o tip do sistema é ancestral das branches e não aparece em `heads` (aparece em `history`) |
 | `alembic history` | distingue raiz de módulos (label `mod_<nome>` na saída) |
 | `alembic upgrade heads` | aplica sistema + módulos numa passada (`make migrate` / `manage_db.py`) |
 | `alembic upgrade mod_<nome>@head` | migra só um módulo |
 
 ### Import: instalação, atualização e adoção
 
-- **Instalação nova**: grava as migrations do módulo e roda `upgrade heads`.
+- **Instalação nova**: grava as migrations do módulo e roda `upgrade heads`. Como a branch do módulo forka do head do sistema, aplicar a primeira migration do módulo **consome** a linha do head do sistema em `alembic_version` (comportamento nativo: o pai deixa de ser tip) — o sistema segue como ancestral das branches e o tip dele reaparece em `alembic heads` quando a próxima migration do sistema (026+) for criada.
 - **Atualização**: as migrations já aplicadas **nunca são apagadas**; apenas as não aplicadas são arquivadas em `import/.backup/unapplied_migrations/`. Migrations novas do zip encadeiam a partir do head aplicado.
 - **Adoção (re-import sobre tabelas órfãs de chain)**: se a branch do módulo não está em `alembic_version` mas **todas** as tabelas do `module.json` já existem no banco (ex.: pós-recuperação do incidente de 15/12/2026), o import roda `alembic stamp mod_<nome>@head` — o Alembic passa a rastrear a branch sem re-executar `CREATE TABLE`. Aviso no log: mudanças de schema da nova versão além das já aplicadas ficam pendentes de revisão manual. Tabelas **parcialmente** existentes ou manifest sem `tables` → import recusa com instrução.
 - **Desinstalação**: remove a linha da branch de `alembic_version` **antes** de apagar arquivos (senão o alembic ficaria sem resolver). Banco inacessível → remoção abortada. As tabelas de dados ficam.
