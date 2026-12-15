@@ -17,7 +17,10 @@ const PROD_API_URL = (location.hostname.indexOf('onrender.com') !== -1)
     : null;
 
 window.GRINDX_CONFIG = {
-  // URL base da API — usa variavel injetada (window.__GRINDX_API_URL)
-  // Em localhost/127.0.0.1/IP local usa direto a porta 8002
-  API_BASE_URL: window.__GRINDX_API_URL || PROD_API_URL || `${window.location.protocol}//${window.location.hostname}:8002/v1`,
+  // URL base da API — usa variavel injetada (window.__GRINDX_API_URL),
+  // depois a configurada na tela de login (localStorage) e por fim o padrao.
+  API_BASE_URL: window.__GRINDX_API_URL
+      || localStorage.getItem('grindx_api_url')
+      || PROD_API_URL
+      || `${window.location.protocol}//${window.location.hostname}:8002/v1`,
 };
