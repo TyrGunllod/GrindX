@@ -41,7 +41,10 @@ def get_current_user(
     if not credentials:
         raise TokenInvalidoError()
 
-    return verificar_jwt(credentials.credentials, settings.SECRET_KEY)
+    payload = verificar_jwt(credentials.credentials, settings.SECRET_KEY)
+    if payload.type != "access":
+        raise TokenInvalidoError()
+    return payload
 
 
 def get_auth_service(db: Session = Depends(get_db)) -> AuthService:

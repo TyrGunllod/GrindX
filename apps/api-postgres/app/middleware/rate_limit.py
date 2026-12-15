@@ -56,6 +56,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.exclude_paths = exclude_paths or ["/health"]
         self._limit = parse(f"{max_requests}/{window_seconds}second")
         self._secret_key: str | None = None  # Lazy-loaded
+        self._login_limit: object | None = None  # Lazy-loaded
+        self._trust_proxy_headers: bool | None = None  # Lazy-loaded
+
+    def _get_settings(self):
+        from app.core.config import settings
+
+        return settings
+
+    def _get_login_limit(self):
+        if self._login_limit is None:
+            cfg = self._get_settings()
+            self._login_limit = parse(
+                f"{cfg.LOGIN_RATE_LIMIT_REQUESTS}/{cfg.LOGIN_RATE_LIMIT_WINDOW_SECONDS}second"
+            )
+        return self._login_limit
+
+    def _get_trust_proxy_headers(self) -> bool:
+        return self._get_settings().TRUST_PROXY_HEADERS
 
     def _get_secret_key(self) -> str | None:
         """Lazy-load SECRET_KEY from settings."""
@@ -69,10 +87,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return self._secret_key
 
     def _get_client_ip(self, request: Request) -> str:
-        """Extrai o IP real do cliente, considerando proxies."""
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
+        """Extrai o IP real do cliente.
+
+        Confia em X-Forwarded-For apenas quando TRUST_PROXY_HEADERS=True
+        (produção atrás do nginx); caso contrário usa o IP do socket,
+        que não pode ser forjado.
+        """
+        if self._get_trust_proxy_headers():
+            forwarded = request.headers.get("X-Forwarded-For")
+            if forwarded:
+                return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
     def _get_user_id_from_token(self, request: Request) -> str | None:
@@ -113,12 +137,57 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path in self.exclude_paths:
             return await call_next(request)
 
+        # Login: janela própria e mais apertada, contando apenas tentativas
+        # FALHADAS (brute force). Logins legítimos não acumulam — evita
+        # bloquear usuários reais atrás de um NAT compartilhado.
+        is_login = request.url.path == "/v1/auth/token"
+        if is_login:
+            key = f"login:ip:{self._get_client_ip(request)}"
+            limit = self._get_login_limit()
+            response = await call_next(request)
+            if response.status_code != 401:
+                return response
+            if not _storage.acquire_entry(key, limit.amount, limit.get_expiry()):
+                logger.warning(
+                    "Rate limit de login excedido",
+                    key=key,
+                    path=request.url.path,
+                )
+                window_start, _count = _storage.get_moving_window(
+                    key, limit.amount, limit.get_expiry()
+                )
+                retry_after = max(
+                    1,
+                    int(limit.get_expiry() - (time.time() - window_start)),
+                )
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": "RATE_LIMIT_EXCEDIDO",
+                        "message": "Muitas tentativas de login. Tente novamente em breve.",
+                        "status_code": 429,
+                    },
+                    headers={
+                        "Retry-After": str(retry_after),
+                        "X-RateLimit-Limit": str(
+                            self._get_settings().LOGIN_RATE_LIMIT_REQUESTS
+                        ),
+                        "X-RateLimit-Remaining": "0",
+                    },
+                )
+            _window_start, count = _storage.get_moving_window(
+                key, limit.amount, limit.get_expiry()
+            )
+            remaining = max(0, limit.amount - count)
+            response.headers["X-RateLimit-Limit"] = str(limit.amount)
+            response.headers["X-RateLimit-Remaining"] = str(remaining)
+            return response
+
         key = self._get_rate_limit_key(request)
+        limit = self._limit
 
         # Tenta adquirir entrada — retorna False se limite excedido
-        allowed = _storage.acquire_entry(
-            key, self._limit.amount, self._limit.get_expiry()
-        )
+        allowed = _storage.acquire_entry(key, limit.amount, limit.get_expiry())
 
         if not allowed:
             logger.warning(
@@ -128,11 +197,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             )
             # Calcula retry-after a partir da janela deslizante
             window_start, _count = _storage.get_moving_window(
-                key, self._limit.amount, self._limit.get_expiry()
+                key, limit.amount, limit.get_expiry()
             )
             retry_after = max(
                 1,
-                int(self._limit.get_expiry() - (time.time() - window_start)),
+                int(limit.get_expiry() - (time.time() - window_start)),
             )
             return JSONResponse(
                 status_code=429,
@@ -143,18 +212,27 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 },
                 headers={
                     "Retry-After": str(retry_after),
-                    "X-RateLimit-Limit": str(self.max_requests),
+                    "X-RateLimit-Limit": str(
+                        self._get_settings().LOGIN_RATE_LIMIT_REQUESTS
+                        if is_login
+                        else self.max_requests
+                    ),
                     "X-RateLimit-Remaining": "0",
                 },
             )
 
         # Obtém contagem atual para headers
         _window_start, count = _storage.get_moving_window(
-            key, self._limit.amount, self._limit.get_expiry()
+            key, limit.amount, limit.get_expiry()
         )
-        remaining = max(0, self.max_requests - count)
+        max_requests = (
+            self._get_settings().LOGIN_RATE_LIMIT_REQUESTS
+            if is_login
+            else self.max_requests
+        )
+        remaining = max(0, max_requests - count)
 
         response = await call_next(request)
-        response.headers["X-RateLimit-Limit"] = str(self.max_requests)
+        response.headers["X-RateLimit-Limit"] = str(max_requests)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response

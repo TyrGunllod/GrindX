@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createApiService } = require('../shared/apiService.js');
+const { createApiService, escapeHtml } = require('../shared/apiService.js');
 
 function jsonResponse(status, body) {
     return {
@@ -81,6 +81,70 @@ test('401 ainda limpa a sessão e redireciona', async (t) => {
 
     t.mock.timers.tick(2000);
     assert.equal(win.top.location.href, 'index.html');
+});
+
+test('escapeHtml escapa os cinco caracteres perigosos', () => {
+    assert.equal(
+        escapeHtml('<img src=x onerror="alert(1)">'),
+        '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;'
+    );
+    assert.equal(escapeHtml("a'b"), 'a&#39;b');
+    assert.equal(escapeHtml('a&b'), 'a&amp;b');
+    assert.equal(escapeHtml(null), '');
+    assert.equal(escapeHtml(0), '0');
+});
+
+test('422 com detail de lista vira mensagem legível', async () => {
+    const { win } = makeWin({
+        responses: [jsonResponse(422, {
+            detail: [{ loc: ['body', 'password'], msg: 'String should have at least 6 characters' }],
+        })],
+    });
+    const api = createApiService(win);
+    await assert.rejects(api.post('/usuarios', {}), (err) =>
+        err.message.includes('String should have at least 6 characters')
+        && !err.message.includes('[object Object]')
+    );
+});
+
+test('post com rawBody envia FormData sem Content-Type de JSON', async () => {
+    const { win, calls } = makeWin({ responses: [jsonResponse(201, { ok: true })] });
+    const api = createApiService(win);
+    const fd = new FormData();
+    fd.append('file', 'x');
+    await api.post('/mensagens/1/anexos', fd, { rawBody: true });
+    assert.equal(calls[0].opts.body, fd);
+    const ct = calls[0].opts.headers['Content-Type'] || '';
+    assert.equal(ct.includes('application/json'), false);
+});
+
+test('get com parse blob devolve o blob', async () => {
+    const blobRes = {
+        status: 200,
+        ok: true,
+        headers: { get: () => 'application/octet-stream' },
+        blob: async () => 'BLOB',
+    };
+    const { win } = makeWin({ responses: [blobRes] });
+    const api = createApiService(win);
+    assert.equal(await api.get('/mensagens/1/anexos/9', {}, { parse: 'blob' }), 'BLOB');
+});
+
+test('parse blob com resposta de erro lança a mensagem da API', async () => {
+    const errRes = {
+        status: 404,
+        ok: false,
+        headers: { get: () => 'application/json' },
+        blob: async () => 'BLOB-ERRO',
+        text: async () => JSON.stringify({ detail: 'Anexo não encontrado' }),
+        json: async () => ({ detail: 'Anexo não encontrado' }),
+    };
+    const { win } = makeWin({ responses: [errRes] });
+    const api = createApiService(win);
+    await assert.rejects(
+        api.get('/mensagens/1/anexos/9', {}, { parse: 'blob' }),
+        /Anexo não encontrado/
+    );
 });
 
 test('401 renova o token e repete a requisição com o token novo', async () => {

@@ -222,7 +222,7 @@ def arquivar_mensagem(
     response_model=AnexoResponse,
     status_code=201,
 )
-async def anexar_arquivo(
+def anexar_arquivo(
     mensagem_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -241,7 +241,7 @@ async def anexar_arquivo(
             detail=f"Tipo de arquivo não permitido: {file.content_type}",
         )
 
-    content = await file.read()
+    content = file.file.read()
     if len(content) > MAX_ANEXO_BYTES:
         raise HTTPException(
             status_code=413,

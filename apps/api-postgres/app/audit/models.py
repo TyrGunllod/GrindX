@@ -57,6 +57,7 @@ class Sessao(OrgBase):
     duracao_segundos: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     logout_motivo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    token_jti: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
 
     def __repr__(self) -> str:
         return f"<Sessao(id={self.id}, user_id={self.user_id}, login_at='{self.login_at}')>"

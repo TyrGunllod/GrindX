@@ -150,14 +150,7 @@ class SkinLoader {
 
     async _fetchFromAPI(companyId) {
         try {
-            const token = window.grindx?.session?.getToken();
-            const headers = token ? { Authorization: `Bearer ${token}` } : {};
-            const baseUrl = window.grindx?.config?.API_BASE_URL || (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-                ? `${window.location.protocol}//${window.location.hostname}:8002/v1`
-                : `/v1`);
-            const resp = await fetch(`${baseUrl}/themes/active`, { headers });
-            if (!resp.ok) return null;
-            return await resp.json();
+            return await window.grindx.api.get('/themes/active');
         } catch (e) {
             console.warn('SkinLoader: API indisponível, usando fallback', e);
             return null;

@@ -281,11 +281,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
 
     async loadSkins() {
         try {
-            const resp = await fetch(`${this.apiBase}/themes`, {
-                headers: { Authorization: `Bearer ${this.token}` },
-            });
-            if (!resp.ok) throw new Error('Failed to load skins');
-            this.skins = await resp.json();
+            this.skins = await window.grindx.api.get('/themes');
         } catch (e) {
             console.error('Erro ao carregar skins:', e);
         }
@@ -294,11 +290,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
 
     async loadTemplates() {
         try {
-            const resp = await fetch(`${this.apiBase}/themes/templates`, {
-                headers: { Authorization: `Bearer ${this.token}` },
-            });
-            if (!resp.ok) throw new Error('Failed to load templates');
-            this.templates = await resp.json();
+            this.templates = await window.grindx.api.get('/themes/templates');
             this.renderTemplates();
         } catch (e) {
             console.error('Erro ao carregar templates:', e);
@@ -324,7 +316,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             return `
                 <div class="skin-card" data-id="${skin.id}">
                     <div class="skin-card-header">
-                        <span class="skin-card-name">${skin.name}</span>
+                        <span class="skin-card-name">${window.grindx.escapeHtml(skin.name)}</span>
                         ${skin.is_active ? '<span class="skin-card-badge">Ativa</span>' : ''}
                     </div>
                     <div class="skin-card-preview">
@@ -360,8 +352,8 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             const danger = preview['--skin-danger'] || '#ef4444';
 
             return `
-                <div class="template-card" data-slug="${template.slug}" onclick="window.adminSkins.selectTemplate('${template.slug}')">
-                    <div class="template-card-name">${template.name}</div>
+                <div class="template-card" data-slug="${window.grindx.escapeHtml(template.slug)}">
+                    <div class="template-card-name">${window.grindx.escapeHtml(template.name)}</div>
                     <div class="template-card-preview">
                         <span style="background: ${primary}"></span>
                         <span style="background: ${bg}"></span>
@@ -373,6 +365,11 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
         }).join('');
 
         grid.innerHTML = cards;
+
+        // Clique por delegation: slug nunca vira código inline (XSS no onclick)
+        grid.querySelectorAll('.template-card').forEach(card => {
+            card.addEventListener('click', () => this.selectTemplate(card.dataset.slug));
+        });
     }
 
     openNewSkinModal() {
@@ -408,21 +405,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
                 }
 
                 // Send to API
-                const resp = await fetch(`${this.apiBase}/themes`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${this.token}`,
-                    },
-                    body: JSON.stringify(skinData),
-                });
-
-                if (!resp.ok) {
-                    const err = await resp.json();
-                    throw new Error(err.detail || 'Erro ao importar skin');
-                }
-
-                const importedSkin = await resp.json();
+                const importedSkin = await window.grindx.api.post('/themes', skinData);
                 this._originalSnapshot = { ...importedSkin, customFonts: [] };
 
                 await this.loadSkins();
@@ -510,14 +493,9 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
     async _loadOriginalSnapshot(id) {
         // Try API endpoint first (most reliable)
         try {
-            const resp = await fetch(`${this.apiBase}/themes/${id}/original-snapshot`, {
-                headers: { Authorization: `Bearer ${this.token}` },
-            });
-            if (resp.ok) {
-                const data = await resp.json();
-                this._originalSnapshot = { ...data, customFonts: [] };
-                return;
-            }
+            const data = await window.grindx.api.get(`/themes/${id}/original-snapshot`);
+            this._originalSnapshot = { ...data, customFonts: [] };
+            return;
         } catch (_) {}
 
         // Fallback: try JSON file by slug (from name)
@@ -643,18 +621,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
                 const fontFile = new File([blob], ff.name, { type: 'application/octet-stream' });
                 formData.append('file', fontFile);
 
-                const resp = await fetch(`${this.apiBase}/themes/fonts-icons/upload`, {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${this.token}` },
-                    body: formData,
-                });
-
-                if (!resp.ok) {
-                    const err = await resp.json();
-                    throw new Error(err.detail || 'Erro ao enviar fonte');
-                }
-
-                const result = await resp.json();
+                const result = await window.grindx.api.post('/themes/fonts-icons/upload', formData, { rawBody: true });
 
                 this.customFonts.push({ name: fontName, url: result.url, format });
                 imported++;
@@ -702,18 +669,9 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             formData.append('file', file);
             formData.append('type', 'icon');
 
-            const resp = await fetch(`${this.apiBase}/themes/fonts-icons/upload`, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${this.token}` },
-                body: formData,
-            });
-
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({}));
-                throw new Error(err.detail || 'Erro no upload');
-            }
-
-            const data = await resp.json();
+            const data = await window.grindx.api.post(
+                '/themes/fonts-icons/upload', formData, { rawBody: true }
+            );
             this.iconFont = { name, url: data.url, format: ext.replace('.', '') };
 
             statusEl.textContent = `Fonte de icones "${name}" importada com sucesso.`;
@@ -786,27 +744,13 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             },
         };
 
+        const btnSaveSkin = document.getElementById('btnSaveSkin');
+        if (btnSaveSkin) btnSaveSkin.disabled = true;
+
         try {
-            const url = this.editingSkinId
-                ? `${this.apiBase}/themes/${this.editingSkinId}`
-                : `${this.apiBase}/themes`;
-            const method = this.editingSkinId ? 'PUT' : 'POST';
-
-            const resp = await fetch(url, {
-                method,
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${this.token}`,
-                },
-                body: JSON.stringify(data),
-            });
-
-            if (!resp.ok) {
-                const err = await resp.json();
-                throw new Error(err.detail || 'Erro ao salvar skin');
-            }
-
-            const savedSkin = await resp.json();
+            const savedSkin = this.editingSkinId
+                ? await window.grindx.api.put(`/themes/${this.editingSkinId}`, data)
+                : await window.grindx.api.post('/themes', data);
 
             if (this.pendingLogoFile) {
                 await this.uploadLogo(this.pendingLogoFile, savedSkin.id);
@@ -837,16 +781,14 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
         } catch (e) {
             console.error('Erro ao salvar skin:', e);
             this.toastError(e);
+        } finally {
+            if (btnSaveSkin) btnSaveSkin.disabled = false;
         }
     }
 
     async activateSkin(id) {
         try {
-            const resp = await fetch(`${this.apiBase}/themes/${id}/activate`, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${this.token}` },
-            });
-            if (!resp.ok) throw new Error('Erro ao ativar skin');
+            await window.grindx.api.post(`/themes/${id}/activate`);
             await this.loadSkins();
             this.toastSuccess('Skin ativada com sucesso.');
             setTimeout(() => {
@@ -877,17 +819,7 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
         if (!confirm('Tem certeza que deseja excluir esta skin?')) return;
 
         try {
-            const resp = await fetch(`${this.apiBase}/themes/${id}`, {
-                method: 'DELETE',
-                headers: { Authorization: `Bearer ${this.token}` },
-            });
-            if (!resp.ok) {
-                const err = await resp.json();
-                if (resp.status === 409) {
-                    throw new Error('Não é possível excluir uma skin ativa. Desative-a primeiro.');
-                }
-                throw new Error(err.detail || 'Erro ao excluir skin');
-            }
+            await window.grindx.api.delete(`/themes/${id}`);
             await this.loadSkins();
             this.toastSuccess('Skin excluída com sucesso.');
         } catch (e) {
@@ -1161,15 +1093,9 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
             const formData = new FormData();
             formData.append('file', file);
 
-            const resp = await fetch(`${this.apiBase}/themes/${id}/logo`, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${this.token}` },
-                body: formData,
-            });
-
-            if (!resp.ok) throw new Error('Erro ao fazer upload do logo');
-
-            const result = await resp.json();
+            const result = await window.grindx.api.post(
+                `/themes/${id}/logo`, formData, { rawBody: true }
+            );
             this.currentLogoUrl = result.logo_url || '';
             this.pendingLogoFile = null;
 
@@ -1218,19 +1144,10 @@ class AdminSkinsController extends window.grindx.controllers.BaseController {
 
     async createThemeFromTemplate(slug, templateName) {
         try {
-            const resp = await fetch(`${this.apiBase}/themes/from-template`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${this.token}`,
-                },
-                body: JSON.stringify({
-                    template_slug: slug,
-                    name: templateName,
-                }),
+            await window.grindx.api.post('/themes/from-template', {
+                template_slug: slug,
+                name: templateName,
             });
-
-            if (!resp.ok) throw new Error('Erro ao criar tema a partir do template');
 
             await this.loadSkins();
             alert(`Skin "${templateName}" criada com sucesso!`);

@@ -135,12 +135,100 @@ class TestRateLimitHeaders:
         """Respostas devem conter headers X-RateLimit-Limit e X-RateLimit-Remaining."""
         response = client.get("/health")
         # /health é excluído, então os headers podem não estar presentes
-        # Vamos testar com um endpoint não-excluído
+        # Vamos testar com um endpoint não-excluído (tentativa de login falha)
         response = client.post(
             "/v1/auth/token",
-            json={"username": "nonexistent", "password": "wrong"},
+            json={"username": "nonexistent", "password": "wrongpass"},
         )
         assert "X-RateLimit-Limit" in response.headers
         assert "X-RateLimit-Remaining" in response.headers
         assert response.headers["X-RateLimit-Limit"].isdigit()
         assert response.headers["X-RateLimit-Remaining"].isdigit()
+
+
+class TestLoginRateLimit:
+    """POST /v1/auth/token tem limite próprio mais apertado (brute force)."""
+
+    def test_login_rate_limited_after_5_attempts(self, client: TestClient):
+        """A 6ª tentativa de login em 60s deve retornar 429."""
+        for _ in range(5):
+            r = client.post(
+                "/v1/auth/token",
+                json={"username": "nonexistent", "password": "wrongpass"},
+            )
+            assert r.status_code == 401
+        r = client.post(
+            "/v1/auth/token",
+            json={"username": "nonexistent", "password": "wrongpass"},
+        )
+        assert r.status_code == 429
+        assert r.json()["error"] == "RATE_LIMIT_EXCEDIDO"
+
+    def test_login_limit_ignores_spoofed_xff_by_default(self, client: TestClient):
+        """Sem TRUST_PROXY_HEADERS, IPs forjados no X-Forwarded-For não escapam do limite."""
+        for _ in range(5):
+            client.post(
+                "/v1/auth/token",
+                headers={"X-Forwarded-For": "1.2.3.4"},
+                json={"username": "nonexistent", "password": "wrongpass"},
+            )
+        r = client.post(
+            "/v1/auth/token",
+            headers={"X-Forwarded-For": "5.6.7.8"},
+            json={"username": "nonexistent", "password": "wrongpass"},
+        )
+        assert r.status_code == 429  # mesmo contador: header ignorado
+
+    def test_login_limit_honors_xff_when_proxy_trusted(
+        self, client: TestClient, monkeypatch
+    ):
+        """Com TRUST_PROXY_HEADERS=True (nginx), cada IP tem contador próprio."""
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", True)
+        for _ in range(5):
+            r = client.post(
+                "/v1/auth/token",
+                headers={"X-Forwarded-For": "1.2.3.4"},
+                json={"username": "nonexistent", "password": "wrongpass"},
+            )
+            assert r.status_code == 401
+        r = client.post(
+            "/v1/auth/token",
+            headers={"X-Forwarded-For": "5.6.7.8"},
+            json={"username": "nonexistent", "password": "wrongpass"},
+        )
+        assert r.status_code == 401  # IP diferente → contador próprio → não bloqueado
+
+    def test_login_limit_allows_normal_pace(self, client: TestClient):
+        """Poucas tentativas de login não batem no limite específico."""
+        for _ in range(2):
+            r = client.post(
+                "/v1/auth/token",
+                json={"username": "nonexistent", "password": "wrongpass"},
+            )
+            assert r.status_code == 401
+
+    def test_login_success_does_not_consume_limit(self, client: TestClient, db_session):
+        """Logins com sucesso não acumulam no limite de brute force."""
+        from shared.security.jwt import gerar_hash_senha
+
+        from app.models.usuario import Usuario
+
+        db_session.add(
+            Usuario(
+                username="ratelimitok",
+                email="rl@example.com",
+                nome_completo="RL OK",
+                senha_hash=gerar_hash_senha("senha123"),
+                role="leitura",
+            )
+        )
+        db_session.commit()
+
+        for _ in range(8):
+            r = client.post(
+                "/v1/auth/token",
+                json={"username": "ratelimitok", "password": "senha123"},
+            )
+            assert r.status_code == 200, "Login legítimo não deve ser bloqueado"

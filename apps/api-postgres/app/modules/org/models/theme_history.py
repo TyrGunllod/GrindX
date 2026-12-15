@@ -10,10 +10,12 @@ class ThemeHistory(OrgBase):
     __tablename__ = "theme_history"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    theme_id: Mapped[int] = mapped_column(
+    # Nullable + SET NULL: o histórico de auditoria sobrevive ao tema
+    # deletado (a linha "deleted" não pode ser apagada pelo CASCADE)
+    theme_id: Mapped[int | None] = mapped_column(
         Integer,
-        ForeignKey("org.company_themes.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("org.company_themes.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
     company_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)

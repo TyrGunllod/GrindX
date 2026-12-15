@@ -42,6 +42,13 @@ Sistema de Gestão Integrado (ERP modular) em monorepo Python + Vanilla JS.
 | [ARCHITECTURE_PORTAL.md](ARCHITECTURE_PORTAL.md) | Como criar novos módulos frontend |
 | [SKILLS.md](SKILLS.md) | Skills do assistente e templates de criação |
 
+### Revisões & Auditorias
+
+| Documento | Descrição |
+|-----------|-----------|
+| [Revisions/REVISAO-SEGURANCA-2026-12.md](Revisions/REVISAO-SEGURANCA-2026-12.md) | Auditoria técnica e de segurança completa (achados C/M/B + spec de correção) |
+| [Revisions/REVISAO-GRINDX.md](Revisions/REVISAO-GRINDX.md) | Revisão técnica da v1.18.0 |
+
 ### Pacotes
 
 | Documento | Descrição |

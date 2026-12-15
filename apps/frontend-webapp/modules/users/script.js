@@ -19,11 +19,11 @@ class UsersController extends window.grindx.controllers.BaseController {
                 render: user => `
                     <div class="flex items-center gap-2">
                         <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(user.nome_completo)}&background=4f46e5&color=fff&bold=true" class="avatar-mini" alt="">
-                        <strong>${user.nome_completo}</strong>
+                        <strong>${window.grindx.escapeHtml(user.nome_completo)}</strong>
                     </div>
                 `
             },
-            { className: 'hide-mobile', dataLabel: 'E-mail', render: user => user.email },
+            { className: 'hide-mobile', dataLabel: 'E-mail', render: user => window.grindx.escapeHtml(user.email) },
             { dataLabel: 'Perfil', render: user => `<span class="badge role-${user.role}">${user.role.toUpperCase()}</span>` },
             {
                 dataLabel: 'Status',
@@ -314,7 +314,7 @@ class UsersController extends window.grindx.controllers.BaseController {
         this.userTable.render(users);
     }
 
-    editUser(id) {
+    async editUser(id) {
         const user = this.users.find(u => u.id == id);
         if (!user) return;
 
@@ -324,6 +324,16 @@ class UsersController extends window.grindx.controllers.BaseController {
         document.getElementById('passwordHint').style.display = 'block';
         document.getElementById('userPassword').required = false;
 
+        // PII vem do endpoint admin-only; sem acesso, campos ficam travados
+        let detalhes = user;
+        let podeVerPii = true;
+        try {
+            detalhes = await window.grindx.api.get(`/usuarios/${id}/completo`);
+        } catch (err) {
+            detalhes = user;
+            podeVerPii = false;
+        }
+
         document.getElementById('userUsername').value = user.username || '';
         document.getElementById('userRole').value = user.role || 'leitura';
         document.getElementById('userNomeCompleto').value = user.nome_completo || '';
@@ -331,22 +341,32 @@ class UsersController extends window.grindx.controllers.BaseController {
         document.getElementById('userPassword').value = '';
         document.getElementById('userCodigo').value = user.codigo || '';
         document.getElementById('userCbo').value = user.cbo || '';
-        document.getElementById('userSalario').value = user.salario ? this.formatSalario(user.salario) : '';
+        document.getElementById('userSalario').value = detalhes.salario ? this.formatSalario(detalhes.salario) : '';
         document.getElementById('userDepartamento').value = user.departamento || '';
         document.getElementById('userCargo').value = user.cargo || '';
         document.getElementById('userClassificacao').value = user.classificacao || '';
-        document.getElementById('userCpf').value = user.cpf ? this.formatCpf(user.cpf) : '';
-        document.getElementById('userRg').value = user.rg ? this.formatRg(user.rg) : '';
-        document.getElementById('userEndereco').value = user.endereco || '';
-        document.getElementById('userNumero').value = user.numero || '';
-        document.getElementById('userCep').value = user.cep ? this.formatCep(user.cep) : '';
-        document.getElementById('userBairro').value = user.bairro || '';
-        document.getElementById('userCidade').value = user.cidade || '';
-        document.getElementById('userUf').value = user.uf || '';
-        document.getElementById('userTelefone').value = user.telefone ? this.formatFone(user.telefone, false) : '';
-        document.getElementById('userCelular').value = user.celular ? this.formatFone(user.celular, true) : '';
+        document.getElementById('userCpf').value = detalhes.cpf ? this.formatCpf(detalhes.cpf) : '';
+        document.getElementById('userRg').value = detalhes.rg ? this.formatRg(detalhes.rg) : '';
+        document.getElementById('userEndereco').value = detalhes.endereco || '';
+        document.getElementById('userNumero').value = detalhes.numero || '';
+        document.getElementById('userCep').value = detalhes.cep ? this.formatCep(detalhes.cep) : '';
+        document.getElementById('userBairro').value = detalhes.bairro || '';
+        document.getElementById('userCidade').value = detalhes.cidade || '';
+        document.getElementById('userUf').value = detalhes.uf || '';
+        document.getElementById('userTelefone').value = detalhes.telefone ? this.formatFone(detalhes.telefone, false) : '';
+        document.getElementById('userCelular').value = detalhes.celular ? this.formatFone(detalhes.celular, true) : '';
+        this.setPiiEnabled(podeVerPii);
 
         this.modalController.open();
+    }
+
+    setPiiEnabled(enabled) {
+        ['userCpf', 'userRg', 'userSalario', 'userEndereco', 'userNumero',
+         'userCep', 'userBairro', 'userCidade', 'userUf', 'userTelefone', 'userCelular']
+            .forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !enabled;
+            });
     }
 
     async saveUser() {
@@ -391,6 +411,9 @@ class UsersController extends window.grindx.controllers.BaseController {
         const password = getVal('userPassword');
         if (password) formData.password = password;
 
+        const btnSave = document.getElementById('btnSave');
+        if (btnSave) btnSave.disabled = true;
+
         try {
             if (this.currentUserId) {
                 const updatedUser = await window.grindx.api.put(`/usuarios/${this.currentUserId}`, formData);
@@ -406,6 +429,8 @@ class UsersController extends window.grindx.controllers.BaseController {
             this.renderTableOrEmpty();
         } catch (err) {
             this.handleSaveError(err);
+        } finally {
+            if (btnSave) btnSave.disabled = false;
         }
     }
 

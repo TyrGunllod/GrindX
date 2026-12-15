@@ -111,7 +111,7 @@ class TestAuthServiceRefreshToken:
         from app.core.config import settings
 
         # Cria um token válido
-        payload = {"sub": "1", "role": "admin"}
+        payload = {"sub": "1", "role": "admin", "type": "refresh", "jti": "jti-teste"}
         refresh_token = criar_jwt(
             payload=payload,
             secret_key=settings.SECRET_KEY,
@@ -135,7 +135,12 @@ class TestAuthServiceRefreshToken:
         """Testa refresh quando usuário foi deletado."""
         from app.core.config import settings
 
-        payload = {"sub": "9999", "role": "admin"}
+        payload = {
+            "sub": "9999",
+            "role": "admin",
+            "type": "refresh",
+            "jti": "jti-teste",
+        }
         refresh_token = criar_jwt(
             payload=payload,
             secret_key=settings.SECRET_KEY,
@@ -154,7 +159,7 @@ class TestAuthServiceRefreshToken:
         from app.core.config import settings
 
         usuario_mock.ativo = False
-        payload = {"sub": "1", "role": "admin"}
+        payload = {"sub": "1", "role": "admin", "type": "refresh", "jti": "jti-teste"}
         refresh_token = criar_jwt(
             payload=payload,
             secret_key=settings.SECRET_KEY,

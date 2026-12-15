@@ -37,6 +37,24 @@ class TestSecretKeyEntropy:
             Settings(SECRET_KEY="short")
 
 
+class TestIsProductionFailClosed:
+    """Qualquer ambiente não-dev/teste deve ser tratado como produção."""
+
+    @pytest.mark.parametrize("env", ["production", "prod", "staging", "homolog"])
+    def test_is_production_true_for_non_dev_names(self, env):
+        from app.core.config import Settings
+
+        settings = Settings(SECRET_KEY=secrets.token_urlsafe(32), ENVIRONMENT=env)
+        assert settings.is_production is True
+
+    @pytest.mark.parametrize("env", ["development", "dev", "test", "testing"])
+    def test_is_production_false_for_dev_names(self, env):
+        from app.core.config import Settings
+
+        settings = Settings(SECRET_KEY=secrets.token_urlsafe(32), ENVIRONMENT=env)
+        assert settings.is_production is False
+
+
 class TestCorsConfiguration:
     """Testes para validação de CORS em modo produção."""
 

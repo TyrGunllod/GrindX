@@ -227,8 +227,9 @@ Rastreamento de tempo de uso (login/logout por usuário). Uma linha é criada a 
 | `duracao_segundos` | Integer (nullable) | Preenchido no logout |
 | `ip` | String(45) (nullable) | IP do login |
 | `logout_motivo` | String(20) (nullable) | `logout` (manual), `inativo` (timeout) ou `expirado` (reservado) |
+| `token_jti` | String(32) (nullable) | jti do refresh token emitido no login — `/v1/auth/refresh` exige sessão aberta com este jti e o rotaciona a cada refresh (migration `024_add_sessao_token_jti`) |
 
-Índices: `ix_sessoes_user_id`, `ix_sessoes_login_at`.
+Índices: `ix_sessoes_user_id`, `ix_sessoes_login_at`, `ix_sessoes_token_jti`.
 
 ### Schema `org` — Mensagens (`org.mensagens`)
 
@@ -339,6 +340,7 @@ As migrações ficam em `apps/api-postgres/alembic/versions/`.
 | `021_add_aprovador_to_usuarios` | Adiciona `aprovador` em `usuarios` |
 | `022_add_audit_tables` | Cria `org.audit_logs` e `org.sessoes` para auditoria de alterações e tempo de uso |
 | `023_add_mensagens` | Cria `org.mensagens` e `org.anexos_mensagem` (threads, categorias, anexos) + índices `ix_mensagens_*` e `ix_anexos_mensagem_mensagem_id` |
+| `024_add_sessao_token_jti` | Adiciona `org.sessoes.token_jti` + índice `ix_sessoes_token_jti` para revogação server-side de refresh tokens |
 
 ---
 

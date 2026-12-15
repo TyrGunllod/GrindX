@@ -7,6 +7,7 @@ e realizar refresh de tokens. Toda a persistência está no PostgreSQL.
 
 import secrets
 import string
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import structlog
@@ -14,6 +15,7 @@ from shared.exceptions.base import (
     ConflictError,
     CredenciaisInvalidasError,
     NotFoundError,
+    TokenInvalidoError,
 )
 from shared.schemas.auth import TokenResponse
 from shared.security.jwt import (
@@ -24,6 +26,8 @@ from shared.security.jwt import (
 )
 from sqlalchemy.orm import Session
 
+from app.audit.models import Sessao
+from app.audit.service import AuditService
 from app.core.config import settings
 from app.models.usuario import Usuario
 from app.repositories.usuario_repository import UsuarioRepository
@@ -35,6 +39,7 @@ class AuthService:
     """Serviço de autenticação e gestão de tokens JWT."""
 
     def __init__(self, db: Session) -> None:
+        self.db = db
         self.usuario_repo = UsuarioRepository(db)
 
     def autenticar(self, username: str, password: str) -> TokenResponse:
@@ -124,13 +129,32 @@ class AuthService:
             CredenciaisInvalidasError: Se o usuário não existir mais.
         """
         payload = verificar_jwt(refresh_token, settings.SECRET_KEY)
+        if payload.type != "refresh":
+            raise TokenInvalidoError()
+        if not payload.jti:
+            raise TokenInvalidoError()
 
         usuario = self.usuario_repo.buscar_por_id(int(payload.sub))
         if not usuario or not usuario.ativo:
             raise CredenciaisInvalidasError()
 
+        # Revogação: o refresh só vale com a sessão aberta que o emitiu
+        sessao = (
+            self.db.query(Sessao)
+            .filter(
+                Sessao.token_jti == payload.jti,
+                Sessao.logout_at.is_(None),
+            )
+            .one_or_none()
+        )
+        if sessao is None:
+            raise TokenInvalidoError()
+
         logger.info("Token renovado", usuario_id=usuario.id)
-        return self._gerar_tokens(usuario)
+        novos_tokens = self._gerar_tokens(usuario)
+        sessao.token_jti = novos_tokens.refresh_jti
+        self.db.flush()
+        return novos_tokens
 
     def registrar_usuario(
         self,
@@ -189,6 +213,9 @@ class AuthService:
 
         usuario.senha_hash = gerar_hash_senha(new_password)
         self.usuario_repo.atualizar(usuario, {"senha_hash": usuario.senha_hash})
+
+        # Revoga todos os refresh tokens emitidos para este usuário
+        AuditService(self.db).fechar_sessoes_usuario(usuario.id)
 
         logger.info(
             "senha_alterada",
@@ -368,19 +395,20 @@ class AuthService:
         Returns:
             TokenResponse com os tokens gerados.
         """
-        payload = {
+        base = {
             "sub": str(usuario.id),
             "role": usuario.role,
             "company_id": usuario.empresa_id,
         }
+        refresh_jti = uuid.uuid4().hex
 
         access_token = criar_jwt(
-            payload=payload,
+            payload={**base, "type": "access", "jti": uuid.uuid4().hex},
             secret_key=settings.SECRET_KEY,
             expira_em=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         )
         refresh_token = criar_jwt(
-            payload=payload,
+            payload={**base, "type": "refresh", "jti": refresh_jti},
             secret_key=settings.SECRET_KEY,
             expira_em=timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
         )
@@ -388,4 +416,5 @@ class AuthService:
         return TokenResponse(
             access_token=access_token,
             refresh_token=refresh_token,
+            refresh_jti=refresh_jti,
         )
