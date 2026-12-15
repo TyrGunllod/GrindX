@@ -121,12 +121,10 @@ def test_copy_migration_grava_em_dir_do_modulo_com_branch_label(api_env, monkeyp
     files = sorted(dest.glob("*.py"))
     assert [f.name for f in files] == ["100_criar_tabela_custos.py"]
     content = files[0].read_text(encoding="utf-8")
-    assert f'revision: str = "100"' in content
+    assert 'revision: str = "100"' in content
     assert f'down_revision: str | None = "{NATIVE_REVISION}"' in content
     assert 'branch_labels: str | list[str] = "mod_custo"' in content
-    assert sorted(p.name for p in api_env["versions"].glob("*.py")) == [
-        "025_theme.py"
-    ]
+    assert sorted(p.name for p in api_env["versions"].glob("*.py")) == ["025_theme.py"]
 
 
 def test_copy_migration_cadeia_multiplas_migrations(api_env, monkeypatch):
@@ -153,8 +151,8 @@ def test_copy_migration_numeracao_global_unica(api_env, monkeypatch):
 
     im.copy_migration(api_env["import_dir"])
 
-    content = (_module_versions(api_env["api_dir"]) / "102_criar_tabela_custos.py")
-    assert f'revision: str = "102"' in content.read_text(encoding="utf-8")
+    content = _module_versions(api_env["api_dir"]) / "102_criar_tabela_custos.py"
+    assert 'revision: str = "102"' in content.read_text(encoding="utf-8")
 
 
 def test_copy_migration_atualizacao_branch_aplicada(api_env, monkeypatch):
@@ -169,7 +167,7 @@ def test_copy_migration_atualizacao_branch_aplicada(api_env, monkeypatch):
     dest = _module_versions(api_env["api_dir"])
     # migration aplicada permanece intacta
     kept = (dest / "100_custo.py").read_text(encoding="utf-8")
-    assert f'revision: str = "100"' in kept
+    assert 'revision: str = "100"' in kept
     # não aplicada é arquivada, nunca apagada
     assert not (dest / "101_custo.py").exists()
     backup = api_env["import_dir"] / ".backup" / "unapplied_migrations"
@@ -199,9 +197,7 @@ def test_copy_migration_recusa_revision_orfa(api_env, monkeypatch):
 def test_copy_migration_arquiva_legado_em_versions(api_env, monkeypatch):
     monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
     legacy = api_env["versions"] / "101_custo_old.py"
-    legacy.write_text(
-        f'revision: str = "101"\ncusto\n', encoding="utf-8"
-    )
+    legacy.write_text('revision: str = "101"\ncusto\n', encoding="utf-8")
     _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
 
     im.copy_migration(api_env["import_dir"])
@@ -368,9 +364,7 @@ def test_run_migrations_upgrade_heads_quando_branch_aplicada(
     api_env, monkeypatch, fake_alembic
 ):
     _setup_backend_module(api_env)
-    monkeypatch.setattr(
-        im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"}
-    )
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"})
 
     im.run_migrations("custo")
 
@@ -412,9 +406,7 @@ def test_run_migrations_recusa_tabelas_parciais(api_env, monkeypatch, fake_alemb
     assert fake_alembic == []
 
 
-def test_run_migrations_recusa_manifest_sem_tables(
-    api_env, monkeypatch, fake_alembic
-):
+def test_run_migrations_recusa_manifest_sem_tables(api_env, monkeypatch, fake_alembic):
     _setup_backend_module(api_env, tables=None)
     monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
 
@@ -424,9 +416,7 @@ def test_run_migrations_recusa_manifest_sem_tables(
     assert fake_alembic == []
 
 
-def test_run_migrations_anexa_dica_quando_revision_orfa(
-    api_env, monkeypatch
-):
+def test_run_migrations_anexa_dica_quando_revision_orfa(api_env, monkeypatch):
     _setup_backend_module(api_env)
     monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"})
     import subprocess
@@ -508,7 +498,9 @@ def _db_rows(db_path: Path) -> list[str]:
 
 
 def test_remove_module_limpa_linha_da_branch(api_env, monkeypatch):
-    state = _setup_remove_env(api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}")
+    state = _setup_remove_env(
+        api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}"
+    )
     monkeypatch.setattr(im, "_get_database_url", lambda: f"sqlite:///{state['db']}")
 
     result = im.remove_module("custo")
@@ -518,7 +510,9 @@ def test_remove_module_limpa_linha_da_branch(api_env, monkeypatch):
 
 
 def test_remove_module_remove_dir_e_ini(api_env, monkeypatch):
-    state = _setup_remove_env(api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}")
+    state = _setup_remove_env(
+        api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}"
+    )
     monkeypatch.setattr(im, "_get_database_url", lambda: f"sqlite:///{state['db']}")
 
     im.remove_module("custo")

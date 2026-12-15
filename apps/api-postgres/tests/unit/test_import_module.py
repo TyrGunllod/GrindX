@@ -661,9 +661,7 @@ class TestCopyMigration:
 
         with (
             patch("scripts.import_module._get_api_dir", return_value=api_dir),
-            patch(
-                "scripts.import_module._get_db_revisions", return_value={"999"}
-            ),
+            patch("scripts.import_module._get_db_revisions", return_value={"999"}),
         ):
             with pytest.raises(RuntimeError, match="999"):
                 copy_migration(import_dir)

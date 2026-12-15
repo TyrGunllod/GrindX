@@ -628,7 +628,6 @@ def copy_migration(import_dir: Path) -> None:
     module_files = (
         _module_migration_files(module_dir, module_name) if module_dir.exists() else []
     )
-    module_revs = {rev for rev in map(_revision_of, module_files) if rev}
     legacy_files = _module_migration_files(core_versions, module_name)
     known_revisions = _all_revisions()
 
@@ -1031,8 +1030,10 @@ def _unregister_version_location(module_name: str) -> None:
             if remaining == [core]:
                 # Só o core sobra: remove as duas linhas do ini.
                 remaining_lines = [
-                    l for l in lines if not l.strip().startswith("version_locations")
-                    and not l.strip().startswith("version_path_separator")
+                    kept
+                    for kept in lines
+                    if not kept.strip().startswith("version_locations")
+                    and not kept.strip().startswith("version_path_separator")
                 ]
                 lines = remaining_lines
             else:
@@ -1162,9 +1163,9 @@ def run_migrations(module_name: str) -> None:
         raise RuntimeError("Migration interrompida pelo usuário.")
     if result.returncode != 0:
         hint = ""
-        if "Can't locate revision" in (result.stderr or "") or "Can't locate revision" in (
-            result.stdout or ""
-        ):
+        if "Can't locate revision" in (
+            result.stderr or ""
+        ) or "Can't locate revision" in (result.stdout or ""):
             hint = f"\n{_ORPHAN_RECOVERY_HINT}"
         raise RuntimeError(
             f"Migration falhou:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}{hint}"
@@ -1512,9 +1513,9 @@ def _delete_module_db_rows(revisions: list, database_url: str) -> None:
     try:
         with engine.begin() as conn:
             conn.execute(
-                text("DELETE FROM alembic_version WHERE version_num IN :revs").bindparams(
-                    bindparam("revs", expanding=True)
-                ),
+                text(
+                    "DELETE FROM alembic_version WHERE version_num IN :revs"
+                ).bindparams(bindparam("revs", expanding=True)),
                 {"revs": revisions},
             )
     except ProgrammingError:
@@ -1551,9 +1552,7 @@ def remove_module(module_name: str) -> dict:
     module_versions = _module_versions_dir(module_name)
     if module_versions.exists():
         module_revisions.extend(
-            rev
-            for f in module_versions.glob("*.py")
-            if (rev := _revision_of(f))
+            rev for f in module_versions.glob("*.py") if (rev := _revision_of(f))
         )
     for versions_dir in versions_dirs:
         if not versions_dir.exists():
