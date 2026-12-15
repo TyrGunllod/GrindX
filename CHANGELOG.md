@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v1.93.0 (2026-12-15)
+
+### Bug Fixes
+
+- Dev targets on Linux use the root venv (VENV_PY_APP)
+  ([`d605ba2`](https://github.com/TyrGunllod/GrindX/commit/d605ba26474b0df06f0128a6d9651048f0307631))
+
+### Features
+
+- Configure the API address from the login screen
+  ([`b92834c`](https://github.com/TyrGunllod/GrindX/commit/b92834c90d0143170be072c9034f34db0b73eb14))
+
+- Port override on make dev-* targets
+  ([`2314586`](https://github.com/TyrGunllod/GrindX/commit/231458636dc7435dfa9912b9c5aff84021f45309))
+
+
 ## v1.92.0 (2026-12-15)
 
 ### Bug Fixes
