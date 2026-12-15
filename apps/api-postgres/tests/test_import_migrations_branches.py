@@ -473,3 +473,83 @@ def test_module_tables_state_nenhuma(tmp_path):
     url = f"sqlite:///{db}"
 
     assert im._module_tables_state(url, ["custos"], "custo") == "none"
+
+
+# --------------------- Task 4: remove_module ---------------------
+
+
+def _setup_remove_env(api_env: dict, db_url: str | None) -> dict:
+    """Banco sqlite com linhas {native, 100}; módulo custo instalado."""
+    if db_url:
+        import sqlite3
+
+        db = api_env["root"] / "banco.db"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        conn.execute(
+            "INSERT INTO alembic_version (version_num) VALUES (?), (?)",
+            (NATIVE_REVISION, "100"),
+        )
+        conn.commit()
+        conn.close()
+    _setup_backend_module(api_env)
+    ini = _write_ini(api_env["api_dir"])
+    im._register_version_location("custo")
+    return {"ini": ini, "db": api_env["root"] / "banco.db"}
+
+
+def _db_rows(db_path: Path) -> list[str]:
+    import sqlite3
+
+    conn = sqlite3.connect(db_path)
+    rows = [r[0] for r in conn.execute("SELECT version_num FROM alembic_version")]
+    conn.close()
+    return rows
+
+
+def test_remove_module_limpa_linha_da_branch(api_env, monkeypatch):
+    state = _setup_remove_env(api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}")
+    monkeypatch.setattr(im, "_get_database_url", lambda: f"sqlite:///{state['db']}")
+
+    result = im.remove_module("custo")
+
+    assert result["success"] is True
+    assert _db_rows(state["db"]) == [NATIVE_REVISION]
+
+
+def test_remove_module_remove_dir_e_ini(api_env, monkeypatch):
+    state = _setup_remove_env(api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}")
+    monkeypatch.setattr(im, "_get_database_url", lambda: f"sqlite:///{state['db']}")
+
+    im.remove_module("custo")
+
+    assert not _module_versions(api_env["api_dir"]).parent.parent.exists()
+    content = state["ini"].read_text(encoding="utf-8")
+    assert "modulos/custo/versions" not in content
+    assert [p.name for p in api_env["versions"].glob("*.py")] == ["025_theme.py"]
+
+
+def test_remove_module_aborta_quando_banco_inacessivel(api_env, monkeypatch):
+    state = _setup_remove_env(api_env, db_url="nao-usado")
+    monkeypatch.setattr(
+        im, "_get_database_url", lambda: "postgresql+psycopg://invalido:5432/x"
+    )
+
+    result = im.remove_module("custo")
+
+    assert result["success"] is False
+    # nada foi apagado: nem arquivos, nem ini
+    assert _module_versions(api_env["api_dir"]).exists()
+    assert "modulos/custo/versions" in state["ini"].read_text(encoding="utf-8")
+    assert (api_env["api_dir"] / "app" / "modules" / "custo").exists()
+
+
+def test_remove_module_sem_database_url_continua_com_aviso(api_env, monkeypatch):
+    state = _setup_remove_env(api_env, db_url="nao-usado")
+    monkeypatch.setattr(im, "_get_database_url", lambda: None)
+
+    result = im.remove_module("custo")
+
+    assert result["success"] is True
+    assert not _module_versions(api_env["api_dir"]).parent.parent.exists()
+    assert "modulos/custo/versions" not in state["ini"].read_text(encoding="utf-8")

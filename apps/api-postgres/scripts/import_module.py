@@ -1499,6 +1499,30 @@ def _clean_registrations(module_name: str, steps: list[str]) -> None:
         steps.append("Dependencias removidas do requirements.txt")
 
 
+def _delete_module_db_rows(revisions: list, database_url: str) -> None:
+    """Remove as linhas da branch do módulo de ``alembic_version``.
+
+    Seguro: branches de módulo são independentes — nenhuma outra branch
+    depende delas. Tabela inexistente (banco novo) é ignorada.
+    """
+    from sqlalchemy import bindparam, create_engine, text
+    from sqlalchemy.exc import ProgrammingError
+
+    engine = create_engine(database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM alembic_version WHERE version_num IN :revs").bindparams(
+                    bindparam("revs", expanding=True)
+                ),
+                {"revs": revisions},
+            )
+    except ProgrammingError:
+        logger.info("alembic_version não existe no banco — nada a remover")
+    finally:
+        engine.dispose()
+
+
 def remove_module(module_name: str) -> dict:
     """Remove um módulo importado, limpando todos os registros."""
     if module_name in MODULOS_SISTEMA:
@@ -1513,6 +1537,59 @@ def remove_module(module_name: str) -> dict:
 
     frontend_dirs = []
     has_migrations = False
+
+    versions_dirs = [
+        api_dir / "alembic" / "versions"
+        for sub_api in ["api-postgres", "api-sqlserver"]
+        if (api_dir := monorepo_root / "apps" / sub_api).exists()
+    ]
+
+    # Revisões do módulo (dir novo + legados) ANTES de apagar QUALQUER arquivo —
+    # desinstalar deixando a linha em alembic_version recriaria o incidente
+    # ("Can't locate revision").
+    module_revisions = []
+    module_versions = _module_versions_dir(module_name)
+    if module_versions.exists():
+        module_revisions.extend(
+            rev
+            for f in module_versions.glob("*.py")
+            if (rev := _revision_of(f))
+        )
+    for versions_dir in versions_dirs:
+        if not versions_dir.exists():
+            continue
+        for f in versions_dir.glob("*.py"):
+            if module_name in f.name or _module_in_file_content(f, module_name):
+                rev = _revision_of(f)
+                if rev:
+                    module_revisions.append(rev)
+
+    # Ordem segura: primeiro o registro do banco, depois os arquivos.
+    database_url = _get_database_url()
+    if module_revisions and database_url:
+        try:
+            _delete_module_db_rows(module_revisions, database_url)
+            steps.append(
+                f"Branch removida do alembic_version: {sorted(set(module_revisions))}"
+            )
+        except Exception as exc:
+            logger.error("Banco inacessível ao remover '%s': %s", module_name, exc)
+            return {
+                "success": False,
+                "steps": steps,
+                "error": (
+                    "Banco inacessível — remoção abortada para não deixar "
+                    f"revision órfã ({sorted(set(module_revisions))}). "
+                    "Verifique a conexão e tente de novo."
+                ),
+            }
+    elif module_revisions:
+        logger.warning(
+            "DATABASE_URL não configurada: a linha da branch não foi removida do "
+            "banco. Se as migrations foram aplicadas, execute: "
+            "DELETE FROM alembic_version WHERE version_num IN (%s);",
+            ", ".join(f"'{r}'" for r in sorted(set(module_revisions))),
+        )
 
     # Tenta backend em api-postgres e api-sqlserver
     for sub_api in ["api-postgres", "api-sqlserver"]:
@@ -1544,11 +1621,6 @@ def remove_module(module_name: str) -> dict:
         _clean_main_py(api_dir / "app" / "main.py", module_name, steps)
 
     # Scan migrations independente de module.json (cobre migracoes orfas)
-    versions_dirs = [
-        api_dir / "alembic" / "versions"
-        for sub_api in ["api-postgres", "api-sqlserver"]
-        if (api_dir := monorepo_root / "apps" / sub_api).exists()
-    ]
     if not has_migrations:
         has_migrations = any(
             _module_in_file_content(f, module_name)
@@ -1581,6 +1653,13 @@ def remove_module(module_name: str) -> dict:
                 if module_name in f.name or _module_in_file_content(f, module_name):
                     f.unlink()
                     steps.append(f"Migration removida: {f.name}")
+
+    # Dir próprio do módulo (layout branch_labels)
+    if module_versions.exists():
+        shutil.rmtree(module_versions.parent.parent)
+        steps.append(f"Migrations removidas: alembic/modulos/{module_name}/")
+        _unregister_version_location(module_name)
+        steps.append("version_locations removido do alembic.ini")
 
     _clean_registrations(module_name, steps)
 
