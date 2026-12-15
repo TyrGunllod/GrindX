@@ -11,7 +11,7 @@ Processo:
     2. Faz backup dos arquivos que serão modificados
     3. Copia backend → app/modules/{module_name}/
     4. Copia frontend → packages/frontend-webapp/modules/{module_name}/
-    5. Copia migração → alembic/versions/
+    6. Copia migração → alembic/modulos/{module_name}/versions/ (branch label)
     6. Edita main.py (import + include_router)
     7. Edita alembic/env.py (import do model)
     8. Roda alembic upgrade heads
@@ -455,6 +455,58 @@ def _all_revisions() -> set[str]:
     return revisions
 
 
+def _archive_legacy_files(
+    legacy_files: list[Path],
+    core_versions: Path,
+    module_files: list[Path],
+    db_revs: set[str],
+) -> list[Path]:
+    """Arquiva migrations legadas do módulo em ``versions/``, de cima para baixo.
+
+    Mantém (com aviso) as que o banco referencia ou que são âncora
+    ``down_revision`` de um arquivo que sobrevive — sem elas o head do core
+    fica sem pai e todo comando alembic quebra. Retorna as mantidas.
+    """
+    pattern = r'^down_revision(?:\s*:\s*\w+(?:\s*\|\s*None)?)?\s*=\s*"([^"]+)"'
+
+    def refs_of(paths: list[Path]) -> set[str]:
+        refs = set()
+        for fp in paths:
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            match = re.search(pattern, content, re.MULTILINE)
+            if match:
+                refs.add(match.group(1))
+        return refs
+
+    def num(filepath: Path) -> int:
+        match = re.match(r"^(\d+)_", filepath.name)
+        return int(match.group(1)) if match else 0
+
+    kept: list[Path] = []
+    archived: set[Path] = set()
+    for filepath in sorted(legacy_files, key=num, reverse=True):
+        survivors = [fp for fp in core_versions.glob("*.py") if fp not in archived] + [
+            fp for fp in module_files if fp not in archived
+        ]
+        revision = _revision_of(filepath)
+        if revision in db_revs or revision in refs_of(survivors):
+            logger.warning(
+                "Migration legada %s ainda referenciada pelo banco ou pela "
+                "cadeia do core — mantida; limpe com o procedimento de "
+                "emergência (docs/DATABASE.md)",
+                filepath.name,
+            )
+            kept.append(filepath)
+            continue
+        dest = _archive_unapplied_migration(filepath)
+        logger.info("Migration legada arquivada em: %s", dest)
+        archived.add(filepath)
+    return kept
+
+
 def _highest_module_number() -> int:
     """Maior número de prefixo de migration de módulo em qualquer diretório.
 
@@ -641,6 +693,14 @@ def copy_migration(import_dir: Path) -> None:
         # Branch aplicada: mantém até o head aplicado, arquiva o resto.
         applied_count = applied_in_db[-1]
         applied_head = _revision_of(module_files[applied_count - 1])
+        if len(migration_files) < applied_count:
+            raise RuntimeError(
+                f"O zip traz {len(migration_files)} migration(s) mas a branch "
+                f"'{label}' já tem {applied_count} aplicada(s) no banco. O zip "
+                "precisa repetir a cadeia já aplicada (migrations antigas) "
+                "seguidas das novas — reexporte o módulo completo com o "
+                "`make release` do projeto standalone."
+            )
         logger.info(
             "Banco em %s (branch %s): %d migration(s) aplicada(s) mantida(s)",
             applied_head,
@@ -650,16 +710,9 @@ def copy_migration(import_dir: Path) -> None:
         for stale in module_files[applied_count:]:
             dest = _archive_unapplied_migration(stale)
             logger.info("Migration não aplicada arquivada em: %s", dest)
-        for legacy in legacy_files:
-            if _revision_of(legacy) in db_revs:
-                logger.warning(
-                    "Migration legada %s ainda referenciada pelo banco — mantida; "
-                    "limpe com o procedimento de emergência (docs/DATABASE.md)",
-                    legacy.name,
-                )
-                continue
-            dest = _archive_unapplied_migration(legacy)
-            logger.info("Migration legada arquivada em: %s", dest)
+        _archive_legacy_files(
+            legacy_files, core_versions, module_files[:applied_count], db_revs
+        )
         module_files = module_files[:applied_count]
         chain_rev = applied_head
         applied_count_for_numbering = applied_count
@@ -674,16 +727,7 @@ def copy_migration(import_dir: Path) -> None:
         for filepath in module_files:
             dest = _archive_unapplied_migration(filepath)
             logger.info("Migration não aplicada arquivada em: %s", dest)
-        for legacy in legacy_files:
-            if _revision_of(legacy) in db_revs:
-                logger.warning(
-                    "Migration legada %s ainda referenciada pelo banco — mantida; "
-                    "limpe com o procedimento de emergência (docs/DATABASE.md)",
-                    legacy.name,
-                )
-                continue
-            dest = _archive_unapplied_migration(legacy)
-            logger.info("Migration legada arquivada em: %s", dest)
+        _archive_legacy_files(legacy_files, core_versions, [], db_revs)
         module_files = []
         chain_rev = native_rev
         applied_count_for_numbering = 0
@@ -1653,9 +1697,15 @@ def remove_module(module_name: str) -> dict:
                     f.unlink()
                     steps.append(f"Migration removida: {f.name}")
 
-    # Dir próprio do módulo (layout branch_labels)
+    # Dir próprio do módulo (layout branch_labels) — NUNCA o modulos/ inteiro:
+    # outros módulos instalados dependem dos próprios arquivos.
     if module_versions.exists():
-        shutil.rmtree(module_versions.parent.parent)
+        shutil.rmtree(module_versions.parent)
+        modulos_base = module_versions.parent.parent
+        try:
+            modulos_base.rmdir()  # remove modulos/ se ficou vazio
+        except OSError:
+            pass
         steps.append(f"Migrations removidas: alembic/modulos/{module_name}/")
         _unregister_version_location(module_name)
         steps.append("version_locations removido do alembic.ini")

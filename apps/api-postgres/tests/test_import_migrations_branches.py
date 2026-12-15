@@ -547,3 +547,52 @@ def test_remove_module_sem_database_url_continua_com_aviso(api_env, monkeypatch)
     assert result["success"] is True
     assert not _module_versions(api_env["api_dir"]).parent.parent.exists()
     assert "modulos/custo/versions" not in state["ini"].read_text(encoding="utf-8")
+
+
+def test_remove_module_preserva_outro_modulo(api_env, monkeypatch):
+    """Desinstalar um módulo NÃO apaga as migrations de outro módulo instalado."""
+    state = _setup_remove_env(
+        api_env, db_url=f"sqlite:///{api_env['root'] / 'banco.db'}"
+    )
+    monkeypatch.setattr(im, "_get_database_url", lambda: f"sqlite:///{state['db']}")
+    outro = api_env["api_dir"] / "alembic" / "modulos" / "outro" / "versions"
+    outro.mkdir(parents=True)
+    (outro / "100_a.py").write_text('revision: str = "100"\n', encoding="utf-8")
+
+    im.remove_module("custo")
+
+    assert (outro / "100_a.py").exists()
+
+
+def test_copy_migration_recusa_zip_menor_que_cadeia_aplicada(api_env, monkeypatch):
+    """Zip só com a migration nova (sem repetir a cadeia aplicada) → recusa."""
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "101"})
+    _module_migration(api_env["api_dir"], "100_custo.py", "100")
+    _module_migration(api_env["api_dir"], "101_custo.py", "101")
+    _write_source(api_env["import_dir"], "100_add_custo_extra.py")
+
+    with pytest.raises(RuntimeError, match="cadeia"):
+        im.copy_migration(api_env["import_dir"])
+
+    assert (_module_versions(api_env["api_dir"]) / "100_custo.py").exists()
+
+
+def test_copy_migration_preserva_legado_ancora_de_down_revision(api_env, monkeypatch):
+    """Legacy em versions/ referenciado pelo down_revision de migration do core fica."""
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {"026x9y8z7w6v"})
+    legacy = api_env["versions"] / "101_custo_old.py"
+    legacy.write_text('revision: str = "101"\ncusto\n', encoding="utf-8")
+    core_next = api_env["versions"] / "026_add_field.py"
+    core_next.write_text(
+        'revision: str = "026x9y8z7w6v"\ndown_revision: str | None = "101"\n',
+        encoding="utf-8",
+    )
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    assert legacy.exists()
+    # numeração global: acima do legacy 101 que ficou
+    assert (
+        _module_versions(api_env["api_dir"]) / "102_criar_tabela_custos.py"
+    ).exists()
