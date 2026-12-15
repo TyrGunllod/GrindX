@@ -14,7 +14,7 @@ Processo:
     5. Copia migração → alembic/versions/
     6. Edita main.py (import + include_router)
     7. Edita alembic/env.py (import do model)
-    8. Roda alembic upgrade head
+    8. Roda alembic upgrade heads
     9. Registra em portal_modulos
 
 Args:
@@ -476,7 +476,7 @@ def _archive_unapplied_migration(filepath: Path) -> Path:
     """Move uma migration não aplicada para o backup do import.
 
     Deixá-la em ``alembic/versions`` criaria múltiplos heads e quebraria
-    ``upgrade head``; apagá-la perderia o histórico.
+    ``upgrade heads``; apagá-la perderia o histórico.
     """
     dest_dir = _get_import_dir() / BACKUP_DIRNAME / "unapplied_migrations"
     dest = dest_dir / filepath.name
