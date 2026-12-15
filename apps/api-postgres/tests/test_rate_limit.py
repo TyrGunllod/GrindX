@@ -164,8 +164,14 @@ class TestLoginRateLimit:
         assert r.status_code == 429
         assert r.json()["error"] == "RATE_LIMIT_EXCEDIDO"
 
-    def test_login_limit_ignores_spoofed_xff_by_default(self, client: TestClient):
+    def test_login_limit_ignores_spoofed_xff_by_default(
+        self, client: TestClient, monkeypatch
+    ):
         """Sem TRUST_PROXY_HEADERS, IPs forjados no X-Forwarded-For não escapam do limite."""
+        from app.core.config import settings
+
+        # Explícito: o .env local pode ter TRUST_PROXY_HEADERS=true (nginx)
+        monkeypatch.setattr(settings, "TRUST_PROXY_HEADERS", False)
         for _ in range(5):
             client.post(
                 "/v1/auth/token",
