@@ -2,6 +2,72 @@
 
 <!-- version list -->
 
+## v1.91.0 (2026-12-15)
+
+### Bug Fixes
+
+- Escape portal menu, structure and skins sinks
+  ([`8938255`](https://github.com/TyrGunllod/GrindX/commit/8938255dea06343aae08e02c96853b520b5da0e9))
+
+- Escape table sinks and move PII edit to admin endpoint
+  ([`6850054`](https://github.com/TyrGunllod/GrindX/commit/6850054494e0d4a70d78a603a32bef34feef71e7))
+
+- Fail-closed environment detection and mandatory sqlserver secret
+  ([`45e6dbd`](https://github.com/TyrGunllod/GrindX/commit/45e6dbd0567ac0177086052cd3db7fa4d950e9cc))
+
+- Make theme history and module deletion atomic
+  ([`1bb97b7`](https://github.com/TyrGunllod/GrindX/commit/1bb97b799362d20b6e435d8defe2c8bbf77b7608))
+
+- Prevent double submit and duplicate topbar listener
+  ([`f53958d`](https://github.com/TyrGunllod/GrindX/commit/f53958d428bf5e291ccbc4f811ea36d703de64c5))
+
+- Reviewer findings — proxy flag, session commits, blob errors, onclick XSS
+  ([`dcb080e`](https://github.com/TyrGunllod/GrindX/commit/dcb080e2bbf35a76f9d4c09f1b88c508796035fa))
+
+- Scope theme deletion to the caller company
+  ([`0022508`](https://github.com/TyrGunllod/GrindX/commit/00225087c658b6d368bffc4d348cd10c9c0f410f))
+
+- Separate access and refresh JWT types
+  ([`464cd8d`](https://github.com/TyrGunllod/GrindX/commit/464cd8d6ca7a8e8d13fd19006f2de60bda63361e))
+
+### Documentation
+
+- Security audit findings, spec and implementation plans
+  ([`d28d9ee`](https://github.com/TyrGunllod/GrindX/commit/d28d9ee2d9798c39ef699b6f8e1c1d49e01f547f))
+
+### Features
+
+- Dedicated login rate limit and explicit proxy trust
+  ([`aea6bd7`](https://github.com/TyrGunllod/GrindX/commit/aea6bd7b995cc105bd935a4bdc68faaa0753d211))
+
+- Readable 422 errors, raw body and blob support in apiService
+  ([`d7fa92c`](https://github.com/TyrGunllod/GrindX/commit/d7fa92c3c093980d8db39da86b70421ee70ba25e))
+
+- Restrict PII to admin-only endpoint
+  ([`910099c`](https://github.com/TyrGunllod/GrindX/commit/910099c4112afc6e6f524bce49c20f14029a6164))
+
+- Server-side refresh token revocation via session jti
+  ([`fcad65b`](https://github.com/TyrGunllod/GrindX/commit/fcad65b467bfd8a21fba5e613c587784fc9860c4))
+
+- Shared escapeHtml and messenger XSS sinks
+  ([`4bc32ee`](https://github.com/TyrGunllod/GrindX/commit/4bc32ee9555fb050a75ca7461348ada6b0c39bd5))
+
+### Performance Improvements
+
+- Remove blocking sync IO from async routes
+  ([`9bed21b`](https://github.com/TyrGunllod/GrindX/commit/9bed21b60465629580c6f920d790e81e7cc5cb30))
+
+### Refactoring
+
+- Migrate raw authorized fetches to apiService
+  ([`6257219`](https://github.com/TyrGunllod/GrindX/commit/6257219cfd52dbe95d95519fc5d3219771d084db))
+
+### Testing
+
+- Pin TRUST_PROXY_HEADERS=False in XFF-ignore test
+  ([`2cd524c`](https://github.com/TyrGunllod/GrindX/commit/2cd524c259bbb9023eb834d4542ed0f11f483313))
+
+
 ## v1.90.0 (2026-12-14)
 
 ### Bug Fixes
