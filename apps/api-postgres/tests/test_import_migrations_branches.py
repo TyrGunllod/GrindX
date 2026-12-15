@@ -1,0 +1,328 @@
+"""
+Testes unitários do novo layout de migrations de módulos (issue #14).
+
+Cobre: gravação em alembic/modulos/<nome>/versions/ com branch_labels,
+numeração global única, atualização com migrations encadeadas aplicadas,
+recusa de revision órfã com dica de recuperação e arquivo de legados.
+"""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from scripts import import_module as im
+
+NATIVE_REVISION = "025b1c2d3e4f"
+
+NATIVE_MIGRATION = '''"""theme_history sobrevive ao delete
+
+Revision ID: 025b1c2d3e4f
+"""
+
+revision: str = "025b1c2d3e4f"
+down_revision: str | None = "024f0a1b2c3d"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+'''
+
+SRC_MIGRATION = '''"""criar tabela {table}
+
+Revision ID: {{revision}}
+"""
+
+from typing import Sequence
+
+from alembic import op
+import sqlalchemy as sa
+
+revision: str = "{revision}"
+down_revision: str | None = {down}
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    conn = op.get_bind()
+    inspector = sa.inspect(conn)
+    if "{table}" in inspector.get_table_names(schema="custo"):
+        return
+    op.create_table(
+        "{table}",
+        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+        schema="custo",
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("{table}", schema="custo")
+'''
+
+
+@pytest.fixture
+def api_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """Monorepo de mentira: core versions com head nativo 025 e zip de custo."""
+    root = tmp_path / "repo"
+    api_dir = root / "apps" / "api-postgres"
+    import_dir = root / "import"
+    versions = api_dir / "alembic" / "versions"
+    versions.mkdir(parents=True)
+    (import_dir / "migration").mkdir(parents=True)
+    (versions / "025_theme.py").write_text(NATIVE_MIGRATION, encoding="utf-8")
+    (import_dir / "module.json").write_text(
+        json.dumps(
+            {"module_name": "custo", "entity_name": "Custo", "tables": ["custos"]}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MONOREPO_ROOT", str(root))
+    monkeypatch.setenv("GRINDX_API_DIR", str(api_dir))
+    monkeypatch.setenv("IMPORT_DIR", str(import_dir))
+    return {
+        "root": root,
+        "api_dir": api_dir,
+        "versions": versions,
+        "import_dir": import_dir,
+    }
+
+
+def _write_source(import_dir: Path, name: str, revision: str = "100") -> None:
+    table = "custos" if revision == "100" else "custos_extra"
+    (import_dir / "migration" / name).write_text(
+        SRC_MIGRATION.format(table=table, revision=revision, down="None"),
+        encoding="utf-8",
+    )
+
+
+def _module_versions(api_dir: Path) -> Path:
+    return api_dir / "alembic" / "modulos" / "custo" / "versions"
+
+
+def _module_migration(api_dir: Path, name: str, revision: str) -> None:
+    dest = _module_versions(api_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / name).write_text(
+        f'revision: str = "{revision}"\ndown_revision: str | None = "025b1c2d3e4f"\n'
+        f'branch_labels: str | list[str] = "mod_custo"\n\ncusto\n',
+        encoding="utf-8",
+    )
+
+
+def test_copy_migration_grava_em_dir_do_modulo_com_branch_label(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    dest = _module_versions(api_env["api_dir"])
+    files = sorted(dest.glob("*.py"))
+    assert [f.name for f in files] == ["100_criar_tabela_custos.py"]
+    content = files[0].read_text(encoding="utf-8")
+    assert f'revision: str = "100"' in content
+    assert f'down_revision: str | None = "{NATIVE_REVISION}"' in content
+    assert 'branch_labels: str | list[str] = "mod_custo"' in content
+    assert sorted(p.name for p in api_env["versions"].glob("*.py")) == [
+        "025_theme.py"
+    ]
+
+
+def test_copy_migration_cadeia_multiplas_migrations(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py", "100")
+    _write_source(api_env["import_dir"], "101_criar_tabela_custos_extra.py", "101")
+
+    im.copy_migration(api_env["import_dir"])
+
+    dest = _module_versions(api_env["api_dir"])
+    first = (dest / "100_criar_tabela_custos.py").read_text(encoding="utf-8")
+    second = (dest / "101_criar_tabela_custos_extra.py").read_text(encoding="utf-8")
+    assert f'down_revision: str | None = "{NATIVE_REVISION}"' in first
+    assert 'down_revision: str | None = "100"' in second
+
+
+def test_copy_migration_numeracao_global_unica(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    outro = api_env["api_dir"] / "alembic" / "modulos" / "outro" / "versions"
+    outro.mkdir(parents=True)
+    (outro / "100_a.py").write_text('revision: str = "100"\n', encoding="utf-8")
+    (outro / "101_a.py").write_text('revision: str = "101"\n', encoding="utf-8")
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    content = (_module_versions(api_env["api_dir"]) / "102_criar_tabela_custos.py")
+    assert f'revision: str = "102"' in content.read_text(encoding="utf-8")
+
+
+def test_copy_migration_atualizacao_branch_aplicada(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"})
+    _module_migration(api_env["api_dir"], "100_custo.py", "100")
+    _module_migration(api_env["api_dir"], "101_custo.py", "101")
+    _write_source(api_env["import_dir"], "100_add_custo_extra.py")
+    _write_source(api_env["import_dir"], "101_add_custo_extra2.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    dest = _module_versions(api_env["api_dir"])
+    # migration aplicada permanece intacta
+    kept = (dest / "100_custo.py").read_text(encoding="utf-8")
+    assert f'revision: str = "100"' in kept
+    # não aplicada é arquivada, nunca apagada
+    assert not (dest / "101_custo.py").exists()
+    backup = api_env["import_dir"] / ".backup" / "unapplied_migrations"
+    assert (backup / "101_custo.py").exists()
+    # novas encadeiam a partir do head aplicado (só o sufixo do zip além da
+    # posição aplicada — o prefixo do zip repete a cadeia já aplicada)
+    new1 = (dest / "101_add_custo_extra2.py").read_text(encoding="utf-8")
+    assert 'down_revision: str | None = "100"' in new1
+    assert 'branch_labels: str | list[str] = "mod_custo"' in new1
+    assert not (dest / "101_add_custo_extra.py").exists()
+
+
+def test_copy_migration_recusa_revision_orfa(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {"999orfa"})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    with pytest.raises(RuntimeError) as exc:
+        im.copy_migration(api_env["import_dir"])
+
+    message = str(exc.value)
+    assert "999orfa" in message
+    assert "DELETE FROM alembic_version" in message
+    # nada foi gravado
+    assert not _module_versions(api_env["api_dir"]).exists()
+
+
+def test_copy_migration_arquiva_legado_em_versions(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    legacy = api_env["versions"] / "101_custo_old.py"
+    legacy.write_text(
+        f'revision: str = "101"\ncusto\n', encoding="utf-8"
+    )
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    assert not legacy.exists()
+    backup = api_env["import_dir"] / ".backup" / "unapplied_migrations"
+    assert (backup / "101_custo_old.py").exists()
+
+
+def test_remove_new_migrations_limpa_dir_do_modulo(api_env, monkeypatch):
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+    im._remove_new_migrations("custo", set())
+
+    assert list(_module_versions(api_env["api_dir"]).glob("*.py")) == []
+    assert [p.name for p in api_env["versions"].glob("*.py")] == ["025_theme.py"]
+
+
+# ------------------------- Task 2: alembic.ini -------------------------
+
+INI_BASE = "[alembic]\nscript_location = alembic\nprepend_sys_path = .\n"
+
+
+def _write_ini(api_dir: Path, content: str = INI_BASE) -> Path:
+    ini = api_dir / "alembic.ini"
+    ini.write_text(content, encoding="utf-8")
+    return ini
+
+
+def test_register_version_location_primeiro_modulo(api_env):
+    _write_ini(api_env["api_dir"])
+
+    im._register_version_location("custo")
+
+    content = (api_env["api_dir"] / "alembic.ini").read_text(encoding="utf-8")
+    assert "version_path_separator = os" in content
+    locations = re.search(r"^version_locations = (.+)$", content, re.MULTILINE)
+    assert locations
+    paths = locations.group(1).split(os.pathsep)
+    assert paths == [
+        "%(here)s/alembic/versions",
+        "%(here)s/alembic/modulos/custo/versions",
+    ]
+
+
+def test_register_version_location_idempotente(api_env):
+    ini = _write_ini(api_env["api_dir"])
+
+    im._register_version_location("custo")
+    im._register_version_location("custo")
+
+    content = ini.read_text(encoding="utf-8")
+    assert content.count("version_locations") == 1
+    assert content.count("modulos/custo/versions") == 1
+
+
+def test_register_version_location_segundo_modulo(api_env):
+    ini = _write_ini(api_env["api_dir"])
+
+    im._register_version_location("custo")
+    im._register_version_location("projetos")
+
+    content = ini.read_text(encoding="utf-8")
+    assert "modulos/custo/versions" in content
+    assert "modulos/projetos/versions" in content
+
+
+def test_unregister_version_location_remove_ultimo_deixa_ini_limpo(api_env):
+    ini = _write_ini(api_env["api_dir"])
+    im._register_version_location("custo")
+
+    im._unregister_version_location("custo")
+
+    content = ini.read_text(encoding="utf-8")
+    assert "version_locations" not in content
+    assert "version_path_separator" not in content
+
+
+def test_unregister_version_location_mantem_outros_modulos(api_env):
+    ini = _write_ini(api_env["api_dir"])
+    im._register_version_location("custo")
+    im._register_version_location("projetos")
+
+    im._unregister_version_location("custo")
+
+    content = ini.read_text(encoding="utf-8")
+    assert "modulos/custo/versions" not in content
+    assert "modulos/projetos/versions" in content
+
+
+def test_backup_existing_inclui_alembic_ini(api_env):
+    _write_ini(api_env["api_dir"])
+    (api_env["api_dir"] / "app" / "main.py").parent.mkdir(parents=True)
+    (api_env["api_dir"] / "app" / "main.py").write_text("app = 1\n", encoding="utf-8")
+
+    backup = im.backup_existing({"module_name": "custo"})
+
+    assert backup is not None
+    assert (backup / "alembic.ini").exists()
+
+
+def test_rollback_restaura_alembic_ini(api_env):
+    _write_ini(api_env["api_dir"], INI_BASE + "version_path_separator = os\n")
+    (api_env["api_dir"] / "app" / "main.py").parent.mkdir(parents=True)
+    (api_env["api_dir"] / "app" / "main.py").write_text("app = 1\n", encoding="utf-8")
+    backup = im.backup_existing({"module_name": "custo"})
+    (api_env["api_dir"] / "alembic.ini").write_text("modificado\n", encoding="utf-8")
+
+    im.rollback(backup, "custo")
+
+    content = (api_env["api_dir"] / "alembic.ini").read_text(encoding="utf-8")
+    assert "version_path_separator = os" in content
+
+
+def test_copy_migration_registra_version_location(api_env, monkeypatch):
+    _write_ini(api_env["api_dir"])
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    content = (api_env["api_dir"] / "alembic.ini").read_text(encoding="utf-8")
+    assert "modulos/custo/versions" in content
