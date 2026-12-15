@@ -72,6 +72,8 @@ python -m http.server 8101 --directory apps/frontend-webapp
 
 Acesse em `http://localhost:8101`.
 
+> Porta ocupada? Suba em outra: `make dev-postgres PORT=8012` — o override vale para qualquer `make dev-*` (ex.: `make dev-frontend PORT=8111`).
+
 ### HTTPS (Desenvolvimento Local)
 
 ```bash
