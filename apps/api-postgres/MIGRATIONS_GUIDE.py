@@ -49,7 +49,7 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # O Alembic detecta mudanças e cria o SQL automaticamente
 
 # Passo 4: Aplicar a migration
-# python manage_db.py upgrade head
+# python manage_db.py upgrade heads
 
 # Passo 5: Committar no Git
 # git add alembic/versions/
@@ -60,7 +60,7 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # ============================================================================
 
 # UPGRADE (aplicar migrações)
-# python manage_db.py upgrade head          # Aplica todas as pending
+# python manage_db.py upgrade heads          # Aplica todas as pending
 # python manage_db.py upgrade +2            # Aplica as próximas 2
 # python manage_db.py upgrade 002_add_campo # Vai para essa versão específica
 
@@ -87,13 +87,13 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # 1. Modificar models
 # 2. python manage_db.py revision --autogenerate -m "descrição"
 # 3. Revisar e testar a migration
-# 4. python manage_db.py upgrade head
+# 4. python manage_db.py upgrade heads
 # 5. Testar a aplicação
 # 6. Commit no Git
 
 # PRODUÇÃO:
 # 1. Pull do código com nova migration
-# 2. python manage_db.py upgrade head  (aplica antes de iniciar serviço)
+# 2. python manage_db.py upgrade heads  (aplica antes de iniciar serviço)
 # 3. Iniciar aplicação
 # 4. Monitorar logs
 # 5. Se falhar: python manage_db.py downgrade -1
@@ -204,7 +204,7 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # ============================================================================
 
 # Erro: "Target database is not up to date"
-# → Solução: python manage_db.py upgrade head
+# → Solução: python manage_db.py upgrade heads
 
 # Erro: "Can't locate revision identified by 'xxx'"
 # → Solução: Verificar se a migration file existe em versions/
@@ -235,7 +235,7 @@ Fornece versionamento automático de schema e facilita updates em produção.
 #        op.drop_column("produtos", "sku")
 
 # 4. Aplicar:
-#    python manage_db.py upgrade head
+#    python manage_db.py upgrade heads
 
 # 5. Testar:
 #    - Banco atualizado? SELECT * FROM produtos;
@@ -255,7 +255,7 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # git pull origin main
 #
 # # 2. Aplicar migrations
-# python manage_db.py upgrade head
+# python manage_db.py upgrade heads
 #
 # # 3. Iniciar aplicação
 # uvicorn app.main:app
@@ -264,6 +264,6 @@ Fornece versionamento automático de schema e facilita updates em produção.
 # python manage_db.py downgrade -1
 # git checkout HEAD~1
 # python manage_db.py downgrade base  # volta para antes
-# python manage_db.py upgrade head    # reaplica versão anterior
+# python manage_db.py upgrade heads    # reaplica versão anterior
 
 # ============================================================================

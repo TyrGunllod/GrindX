@@ -14,6 +14,62 @@
 
 ---
 
+## Migrations de módulos (branch labels)
+
+Migrations do **sistema** e de **módulos importados** são Alembic branches separadas:
+
+```
+apps/api-postgres/alembic/
+├── versions/                      # só migrations do sistema (nunca de módulo)
+└── modulos/<module_name>/versions/  # migrations do módulo
+```
+
+- Cada migration de módulo leva `branch_labels = "mod_<module_name>"` e forka no **head nativo do sistema** — branch independente. O `down_revision`/`revision` são reescritos pelo import (numeração globalmente única entre módulos; dois módulos com o mesmo número nunca colidem).
+- O import mantém o `version_locations` do `alembic.ini` (uma entrada por módulo instalado); a desinstalação remove a entrada.
+- Com múltiplos heads, o `alembic_version` guarda **uma linha por head** (comportamento nativo).
+
+Comandos:
+
+| Comando | Efeito |
+|---|---|
+| `alembic heads` | tip de cada branch. **Nuance**: a branch do módulo forka do head do sistema — até existir a próxima migration do sistema (026+), o tip do sistema é ancestral das branches e não aparece em `heads` (aparece em `history`) |
+| `alembic history` | distingue raiz de módulos (label `mod_<nome>` na saída) |
+| `alembic upgrade heads` | aplica sistema + módulos numa passada (`make migrate` / `manage_db.py`) |
+| `alembic upgrade mod_<nome>@head` | migra só um módulo |
+
+### Import: instalação, atualização e adoção
+
+- **Instalação nova**: grava as migrations do módulo e roda `upgrade heads`. Como a branch do módulo forka do head do sistema, aplicar a primeira migration do módulo **consome** a linha do head do sistema em `alembic_version` (comportamento nativo: o pai deixa de ser tip) — o sistema segue como ancestral das branches e o tip dele reaparece em `alembic heads` quando a próxima migration do sistema (026+) for criada.
+- **Atualização**: as migrations já aplicadas **nunca são apagadas**; apenas as não aplicadas são arquivadas em `import/.backup/unapplied_migrations/`. Migrations novas do zip encadeiam a partir do head aplicado.
+- **Adoção (re-import sobre tabelas órfãs de chain)**: se a branch do módulo não está em `alembic_version` mas **todas** as tabelas do `module.json` já existem no banco (ex.: pós-recuperação do incidente de 15/12/2026), o import roda `alembic stamp mod_<nome>@head` — o Alembic passa a rastrear a branch sem re-executar `CREATE TABLE`. Aviso no log: mudanças de schema da nova versão além das já aplicadas ficam pendentes de revisão manual. Tabelas **parcialmente** existentes ou manifest sem `tables` → import recusa com instrução.
+- **Desinstalação**: remove a linha da branch de `alembic_version` **antes** de apagar arquivos (senão o alembic ficaria sem resolver). Banco inacessível → remoção abortada. As tabelas de dados ficam.
+
+### Procedimento de emergência (revision órfã)
+
+Se o `alembic_version` apontar para revisions cujos arquivos se perderam (deploy com camada efêmera, atualização que removeu arquivos), **todo comando alembic falha** com `Can't locate revision identified by '<rev>'` — deploy bloqueado. Foi o incidente de 15/12/2026 (prod apontava para migrations de módulo 101/111 perdidas; recuperação usada: `DELETE FROM alembic_version WHERE version_num <> '023a4c5d6e7f'` + `make migrate`).
+
+1. **Identifique as órfãs**: compare as linhas do banco com o que os arquivos conhecem:
+   ```sql
+   SELECT version_num FROM alembic_version;
+   ```
+   ```powershell
+   cd apps\api-postgres
+   $env:PYTHONPATH="..\..\packages"
+   ..\..\.venv\Scripts\python.exe -m alembic heads
+   ```
+   (`alembic history --verbose` também lista o que os arquivos conhecem.)
+2. **Remova as linhas órfãs** (as que não aparecem em `alembic heads`):
+   ```sql
+   DELETE FROM alembic_version WHERE version_num IN ('<revision órfã>');
+   ```
+   ⚠️ Remova apenas revisions de **módulos**; a linha do head do sistema deve permanecer.
+3. **Reaplique**: `make migrate` (equivalente a `manage_db.py upgrade heads`).
+4. **Módulos afetados**: re-importe os zips atualizados — o import detecta as tabelas existentes e **adota via stamp** (ver acima), sem recriar tabelas.
+
+O import e o runner em background anexam estas instruções automaticamente ao erro quando o alembic reclama de `Can't locate revision`.
+
+---
+
 ## Arquitetura Multi-Schema
 
 Os modelos são organizados em **3 schemas de domínio** no PostgreSQL, cada um com seu próprio `DeclarativeBase`:

@@ -44,7 +44,7 @@ Após definir o padrão de tech stack, pergunte ao usuário cada parâmetro abai
 | 9 | `frontend_tabs` | Array de abas (name, url, menu_icone, order) | Ver abaixo | — |
 | 10 | `menu_label` | Rótulo do menu lateral | `"Gestão de Projetos"` | `{entity_name}` |
 | 11 | `menu_description` | Subtítulo do header da página | `"Gerencie projetos e tarefas"` | `"Gerencie {entity_name_lower} do sistema"` |
-| 12 | `migration_start_number` | Número inicial da migration (3 dígitos, evita colisão) | `"100"` | `"100"` |
+| 12 | `migration_start_number` | Piso da numeração da migration (3 dígitos; o import garante numeração globalmente única entre módulos) | `"100"` | `"100"` |
 
 **Exemplo de `frontend_tabs`:**
 ```json
@@ -428,8 +428,11 @@ Use templates:
 
 Use template: `templates/postgres/migration.py`
 Substitua `{table_name}`, `{schema_name}`.
-- Gere revision ID único (ex: via `alembic revision --autogenerate` ou timestamp manual)
-- Ajuste `down_revision` conforme o histórico do Alembic
+- **Não gere nem ajuste revision ID nem `down_revision`**: o import do GrindX
+  renumera as revisions (numeração globalmente única), encadeia no head do
+  sistema e grava `branch_labels = "mod_<nome>"` automaticamente. Mantenha
+  apenas `upgrade()`/`downgrade()` corretos (o template já é idempotente via
+  inspector).
 
 ## 4.5 Banco do standalone — `database.sql` (obrigatório)
 
@@ -529,6 +532,12 @@ O script **só empacota** — nunca copia nada para fora do módulo:
 |---|---|---|
 | `make package` | `dist/modulo-{pasta}-v{version}.zip` | iteração local (`dist/` fica no `.gitignore`) |
 | `make release` | `Releases/modulo-{pasta}-v{version}.zip` | artefato da versão (versionado no git, como no `pop_docs`) |
+
+> **No import do GrindX** as migrations do módulo vão para
+> `apps/api-postgres/alembic/modulos/<module_name>/versions/` com
+> `branch_labels = "mod_<module_name>"` (branch Alembic independente, forking no
+> head do sistema) — **nunca mais** para `alembic/versions/`. O `export.py`
+> apenas empacota (`package`/`release`); a única via de instalação é o import.
 
 > O `package()` inclui o **`database.sql`** da raiz no zip (além de `module.json`, backend, frontend e migration): é o script que cria as tabelas quando o módulo roda standalone. Se ele não existir, nada é incluído.
 

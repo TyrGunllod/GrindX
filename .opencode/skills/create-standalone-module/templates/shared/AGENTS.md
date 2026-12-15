@@ -73,7 +73,7 @@ Documente os comandos principais: inicialização, execução de serviços, test
 ## Banco de dados — Standalone vs GrindX
 
 - **Standalone**: o repositório não tem `alembic.ini`, então a migration não roda aqui. O preparo do banco é o `database.sql` da raiz — idempotente (`CREATE SCHEMA/TABLE/INDEX IF NOT EXISTS`), sem `DROP`, aplicado por `make db-init` (`scripts/db_init.py`, que usa o driver Python e dispensa o `psql`).
-- **GrindX**: a fonte da verdade é a migration (`migration/{revision}_{table}_...py`), aplicada pelo `make export`. **Nunca** rode o `database.sql` lá.
+- **GrindX**: a fonte da verdade é a migration (`migration/{revision}_{table}_...py`), aplicada pelo import do GrindX (`scripts/import_module.py` / `POST /v1/import/{module_name}`), que grava em `alembic/modulos/<nome>/versions/` com `branch_labels = "mod_<nome>"`. **Nunca** rode o `database.sql` lá.
 - `database.sql` é PostgreSQL (`SERIAL`, `TIMESTAMPTZ`, `NUMERIC`); os testes de integração usam SQLite in-memory com `create_all`.
 - O `package()` do `export.py` inclui `database.sql` no zip.
 

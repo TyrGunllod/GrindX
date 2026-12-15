@@ -3,7 +3,7 @@
 CLI para gerenciar migrações com Alembic.
 
 Uso:
-    python manage_db.py upgrade          # Aplica todas as migrations pendentes
+    python manage_db.py upgrade heads    # Aplica sistema + módulos (todas as heads)
     python manage_db.py downgrade -1     # Desfaz a última migration
     python manage_db.py current          # Mostra a versão atual do banco
     python manage_db.py history          # Lista todas as migrations

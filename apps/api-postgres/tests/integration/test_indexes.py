@@ -7,7 +7,7 @@ for common query patterns (PERF-02).
 NOTE: These tests verify index DEFINITIONS on the SQLAlchemy models,
 not the actual PostgreSQL indexes (which require running the migration
 against a real DB). The migration itself is tested by running
-`alembic upgrade head` in a real environment.
+`alembic upgrade heads` in a real environment.
 """
 
 import pytest

@@ -100,3 +100,8 @@ compose.yaml.old
 # Runtime Volumes
 # =========================
 Containers/
+
+# =========================
+# Superpowers (planos em execução)
+# =========================
+.superpowers/

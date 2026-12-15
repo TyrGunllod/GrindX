@@ -60,12 +60,6 @@ package:
 dry-run:
 	@python -m app.modules.$(MODULE).export package --dry-run
 
-export:
-	@python -m app.modules.$(MODULE).export
-
-export-dry:
-	@python -m app.modules.$(MODULE).export --dry-run
-
 # ==========================================
 # Importação
 # ==========================================
@@ -112,8 +106,6 @@ help:
 	@echo   make db-init          Cria schema e tabelas via database.sql (standalone)
 	@echo   make package          Gera o zip para importacao
 	@echo   make dry-run          Simula a geracao do zip
-	@echo   make export           Exporta direto para o GrindX (CLI)
-	@echo   make import           Gera zip + copia para import/ do GrindX
 	@echo   make version-dry-run  Simula a proxima versao sem alterar arquivos
 	@echo   make version          Gera proxima versao + changelog + tag git
 	@echo   make clean            Limpa caches e __pycache__

@@ -57,7 +57,7 @@ pip install -r apps/agente-ia/requirements-dev.txt
 copy .env.example .env   # editar DATABASE_URL e SECRET_KEY
 
 # 4. Rodar migrações e popular dados iniciais
-make migrate   # alembic upgrade head (cria todas as tabelas)
+make migrate   # alembic upgrade heads (cria todas as tabelas: sistema + módulos)
 make seed      # popula admin, empresa, skin, abas, módulos
 ```
 

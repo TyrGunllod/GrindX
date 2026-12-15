@@ -29,7 +29,6 @@ from app.core.config import settings
 from app.models.empresa import Empresa
 from app.models.portal import Aba, Modulo
 from app.models.usuario import Usuario
-from app.modules.iam.base import IamBase
 
 # Guard: Verificar se DEBUG está ativo
 if not settings.DEBUG:
@@ -70,17 +69,34 @@ def seed_database():
 
     engine = create_engine(settings.DATABASE_URL)
 
-    # All bases share the same MetaData object
-    combined = IamBase.metadata
+    # As tabelas e os schemas são criados pelo Alembic (`make migrate`) —
+    # NUNCA pelo seed: o MetaData de IamBase é compartilhado com as bases de
+    # módulos importados, e um create_all aqui criaria tabelas de módulo fora
+    # do rastreio do alembic (o incidente que motivou os branch labels da
+    # issue #14).
+    try:
+        with engine.connect() as conn:
+            existe = conn.execute(
+                text(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema = 'iam' AND table_name = 'usuarios' LIMIT 1"
+                )
+            ).first()
+    except Exception:
+        # Seed é PostgreSQL-only (information_schema não existe em outros
+        # dialetos, ex. sqlite de teste).
+        existe = None
+    if not existe:
+        print(
+            "ERRO: tabelas do sistema ausentes. Execute 'make migrate' antes do seed."
+        )
+        raise SystemExit(1)
 
-    # Criar schemas antes das tabelas (PostgreSQL)
-    for schema in ["iam", "portal", "catalogo", "org"]:
+    # Schemas vazios que o Alembic não cria (ex.: catalogo) — idempotente.
+    for schema in ["catalogo"]:
         with engine.connect() as conn:
             conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
             conn.commit()
-
-    # Criar todas as tabelas
-    combined.create_all(engine)
 
     Session = sessionmaker(bind=engine)
     session = Session()
