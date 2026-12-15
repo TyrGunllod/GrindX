@@ -2,6 +2,137 @@
 
 <!-- version list -->
 
+## v1.91.0 (2026-12-15)
+
+### Bug Fixes
+
+- Escape portal menu, structure and skins sinks
+  ([`8938255`](https://github.com/TyrGunllod/GrindX/commit/8938255dea06343aae08e02c96853b520b5da0e9))
+
+- Escape table sinks and move PII edit to admin endpoint
+  ([`6850054`](https://github.com/TyrGunllod/GrindX/commit/6850054494e0d4a70d78a603a32bef34feef71e7))
+
+- Fail-closed environment detection and mandatory sqlserver secret
+  ([`45e6dbd`](https://github.com/TyrGunllod/GrindX/commit/45e6dbd0567ac0177086052cd3db7fa4d950e9cc))
+
+- Make theme history and module deletion atomic
+  ([`1bb97b7`](https://github.com/TyrGunllod/GrindX/commit/1bb97b799362d20b6e435d8defe2c8bbf77b7608))
+
+- Prevent double submit and duplicate topbar listener
+  ([`f53958d`](https://github.com/TyrGunllod/GrindX/commit/f53958d428bf5e291ccbc4f811ea36d703de64c5))
+
+- Reviewer findings — proxy flag, session commits, blob errors, onclick XSS
+  ([`dcb080e`](https://github.com/TyrGunllod/GrindX/commit/dcb080e2bbf35a76f9d4c09f1b88c508796035fa))
+
+- Scope theme deletion to the caller company
+  ([`0022508`](https://github.com/TyrGunllod/GrindX/commit/00225087c658b6d368bffc4d348cd10c9c0f410f))
+
+- Separate access and refresh JWT types
+  ([`464cd8d`](https://github.com/TyrGunllod/GrindX/commit/464cd8d6ca7a8e8d13fd19006f2de60bda63361e))
+
+### Documentation
+
+- Security audit findings, spec and implementation plans
+  ([`d28d9ee`](https://github.com/TyrGunllod/GrindX/commit/d28d9ee2d9798c39ef699b6f8e1c1d49e01f547f))
+
+### Features
+
+- Dedicated login rate limit and explicit proxy trust
+  ([`aea6bd7`](https://github.com/TyrGunllod/GrindX/commit/aea6bd7b995cc105bd935a4bdc68faaa0753d211))
+
+- Readable 422 errors, raw body and blob support in apiService
+  ([`d7fa92c`](https://github.com/TyrGunllod/GrindX/commit/d7fa92c3c093980d8db39da86b70421ee70ba25e))
+
+- Restrict PII to admin-only endpoint
+  ([`910099c`](https://github.com/TyrGunllod/GrindX/commit/910099c4112afc6e6f524bce49c20f14029a6164))
+
+- Server-side refresh token revocation via session jti
+  ([`fcad65b`](https://github.com/TyrGunllod/GrindX/commit/fcad65b467bfd8a21fba5e613c587784fc9860c4))
+
+- Shared escapeHtml and messenger XSS sinks
+  ([`4bc32ee`](https://github.com/TyrGunllod/GrindX/commit/4bc32ee9555fb050a75ca7461348ada6b0c39bd5))
+
+### Performance Improvements
+
+- Remove blocking sync IO from async routes
+  ([`9bed21b`](https://github.com/TyrGunllod/GrindX/commit/9bed21b60465629580c6f920d790e81e7cc5cb30))
+
+### Refactoring
+
+- Migrate raw authorized fetches to apiService
+  ([`6257219`](https://github.com/TyrGunllod/GrindX/commit/6257219cfd52dbe95d95519fc5d3219771d084db))
+
+### Testing
+
+- Pin TRUST_PROXY_HEADERS=False in XFF-ignore test
+  ([`2cd524c`](https://github.com/TyrGunllod/GrindX/commit/2cd524c259bbb9023eb834d4542ed0f11f483313))
+
+
+## v1.90.0 (2026-12-14)
+
+### Bug Fixes
+
+- **config**: Keep APIs booting inside the container
+  ([`f12d54a`](https://github.com/TyrGunllod/GrindX/commit/f12d54a773ef394bc1ccc5c12c9f5f99c885e638))
+
+- **dev**: Launch dev-all through scripts and clear portproxy conflicts
+  ([`9cf8e35`](https://github.com/TyrGunllod/GrindX/commit/9cf8e35bec75746b7e9500e62cb234f24702971d))
+
+- **importer**: Resolve DATABASE_URL from the root .env
+  ([`84a6206`](https://github.com/TyrGunllod/GrindX/commit/84a620658fd86bf16c7510b7bfe1b5e6c03de724))
+
+### Chores
+
+- **compose**: Use the single root .env
+  ([`b116d9d`](https://github.com/TyrGunllod/GrindX/commit/b116d9d6148ff6b25d3fb89682ea4590cae278ac))
+
+- **config**: Single root .env.example
+  ([`7fe6829`](https://github.com/TyrGunllod/GrindX/commit/7fe682934d302f752c2d7f9c0d7538b209f4b8aa))
+
+### Code Style
+
+- Ruff format importer env test
+  ([`6c3f1ab`](https://github.com/TyrGunllod/GrindX/commit/6c3f1ab2ec599513ba7f5bb0b0e0289fe60aac91))
+
+### Documentation
+
+- Document the single root .env
+  ([`f6856d9`](https://github.com/TyrGunllod/GrindX/commit/f6856d98fa89251d1e41b960131e8b8c4e03e2e8))
+
+- Fix single-env setup path, prod block and \$ escaping
+  ([`307fc3a`](https://github.com/TyrGunllod/GrindX/commit/307fc3a692afe099eaff8252a6f417b2277046e7))
+
+- Record the container guard in spec and plan
+  ([`6f14889`](https://github.com/TyrGunllod/GrindX/commit/6f14889784bdeb02f3dfa85ce7624f0ecf7a787e))
+
+- Spec and plan for the single root .env
+  ([`aef638c`](https://github.com/TyrGunllod/GrindX/commit/aef638cfc2104cb17450b01526178fdfc1c072e9))
+
+- **config**: Refresh root env example sections and defaults
+  ([`a36b94e`](https://github.com/TyrGunllod/GrindX/commit/a36b94efcf0f9734d5b76e2a4d2cb820b89af017))
+
+### Features
+
+- **config**: Load single root .env in all APIs
+  ([`694c558`](https://github.com/TyrGunllod/GrindX/commit/694c558d9b0da917d6ec1ea5d963638d1cb79603))
+
+- **config**: Unify virtualenv at repository root
+  ([`dcef980`](https://github.com/TyrGunllod/GrindX/commit/dcef9801ede3943af968ea169bf0d9c73eb31bf4))
+
+### Testing
+
+- Keep API tests hermetic with the root .env
+  ([`b7d9335`](https://github.com/TyrGunllod/GrindX/commit/b7d9335d0528c24a166e3a62c537834c791e6228))
+
+
+## v1.89.2 (2026-12-14)
+
+### Bug Fixes
+
+- **importer**: Chain new module migrations from current db revision
+  ([`737a5aa`](https://github.com/TyrGunllod/GrindX/commit/737a5aaeea2ef5ce6d2e6214f2d80f6dcc30833f))
+
+
 ## v1.89.1 (2026-12-01)
 
 ### Bug Fixes

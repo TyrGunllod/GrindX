@@ -176,7 +176,9 @@ def test_copy_migration_atualizacao_branch_aplicada(api_env, monkeypatch):
     # posição aplicada — o prefixo do zip repete a cadeia já aplicada)
     new1 = (dest / "101_add_custo_extra2.py").read_text(encoding="utf-8")
     assert 'down_revision: str | None = "100"' in new1
-    assert 'branch_labels: str | list[str] = "mod_custo"' in new1
+    # já está DENTRO da branch rotulada → herda, sem relabelar
+    assert 'branch_labels: str | list[str] = "mod_custo"' not in new1
+    assert "branch_labels: str | list[str] | None = None" in new1
     assert not (dest / "101_add_custo_extra.py").exists()
 
 
@@ -205,6 +207,36 @@ def test_copy_migration_arquiva_legado_em_versions(api_env, monkeypatch):
     assert not legacy.exists()
     backup = api_env["import_dir"] / ".backup" / "unapplied_migrations"
     assert (backup / "101_custo_old.py").exists()
+
+
+def test_copy_migration_label_so_na_primeira_migration(api_env, monkeypatch):
+    """Só a primeira migration da branch leva o label; as demais herdam (None)."""
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    _write_source(api_env["import_dir"], "100_criar_tabela_custos.py", "100")
+    _write_source(api_env["import_dir"], "101_criar_tabela_custos_extra.py", "101")
+
+    im.copy_migration(api_env["import_dir"])
+
+    dest = _module_versions(api_env["api_dir"])
+    first = (dest / "100_criar_tabela_custos.py").read_text(encoding="utf-8")
+    second = (dest / "101_criar_tabela_custos_extra.py").read_text(encoding="utf-8")
+    assert 'branch_labels: str | list[str] = "mod_custo"' in first
+    assert "branch_labels: str | list[str] | None = None" in second
+
+
+def test_copy_migration_label_nenhuma_quando_branch_aplicada(api_env, monkeypatch):
+    """Migrations novas encadeadas DENTRO da branch já rotulada não relabelam."""
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"})
+    _module_migration(api_env["api_dir"], "100_custo.py", "100")
+    _write_source(api_env["import_dir"], "100_add_custo_extra.py")
+    _write_source(api_env["import_dir"], "101_add_custo_extra2.py")
+
+    im.copy_migration(api_env["import_dir"])
+
+    dest = _module_versions(api_env["api_dir"])
+    new1 = (dest / "101_add_custo_extra2.py").read_text(encoding="utf-8")
+    assert 'branch_labels: str | list[str] = "mod_custo"' not in new1
+    assert 'down_revision: str | None = "100"' in new1
 
 
 def test_remove_new_migrations_limpa_dir_do_modulo(api_env, monkeypatch):

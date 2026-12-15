@@ -575,9 +575,14 @@ def _module_migration_files(dest_dir: Path, module_name: str) -> list[Path]:
 
 
 def _rewrite_migration(
-    content: str, revision: str, down_revision: str, branch_label: str
+    content: str, revision: str, down_revision: str, branch_label: str | None
 ) -> str:
-    """Reescreve revision/down_revision/branch_labels mantendo o restante."""
+    """Reescreve revision/down_revision/branch_labels mantendo o restante.
+
+    ``branch_label`` só na primeira migration da branch (ponto de fork) —
+    as demais herdam a branch pela cadeia de ``down_revision``; o Alembic
+    rejeita o mesmo label em duas revisions.
+    """
     content = re.sub(
         r'^revision(?:\s*:\s*\w+(?:\s*\|\s*None)?)?\s*=\s*"[^"]*"',
         f'revision: str = "{revision}"',
@@ -592,7 +597,10 @@ def _rewrite_migration(
         count=1,
         flags=re.MULTILINE,
     )
-    labels_line = f'branch_labels: str | list[str] = "{branch_label}"'
+    if branch_label:
+        labels_line = f'branch_labels: str | list[str] = "{branch_label}"'
+    else:
+        labels_line = "branch_labels: str | list[str] | None = None"
     labels_pattern = r"^branch_labels(?:\s*:\s*[^=]+)?\s*=\s*[^#\n]+"
     if re.search(labels_pattern, content, flags=re.MULTILINE):
         content = re.sub(
@@ -738,12 +746,20 @@ def copy_migration(import_dir: Path) -> None:
     )
     module_dir.mkdir(parents=True, exist_ok=True)
 
+    # Revisions já dentro da branch do módulo: as que ficaram aplicadas
+    # (ou recém-escritas nesta execução) herdam o label — rotular de novo
+    # faz o Alembic rejeitar a branch inteira.
+    module_chain = {_revision_of(fp) for fp in module_files} - {None}
+
     for offset, source in enumerate(migration_files[applied_count_for_numbering:]):
         rev_num = next_num + offset
         rev = str(rev_num).zfill(max(3, len(str(rev_num))))
 
         content = source.read_text(encoding="utf-8")
-        content = _rewrite_migration(content, rev, chain_rev, label)
+        content = _rewrite_migration(
+            content, rev, chain_rev, label if chain_rev not in module_chain else None
+        )
+        module_chain.add(rev)
 
         name = re.sub(r"^\d+_", "", source.name)
         new_name = f"{rev}_{name}"
