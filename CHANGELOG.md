@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.92.0 (2026-12-15)
+
+### Bug Fixes
+
+- Seed no longer creates tables via shared metadata
+  ([`bac01fe`](https://github.com/TyrGunllod/GrindX/commit/bac01fe8f28f157d7f93946cd49117f98a0827cc))
+
+### Documentation
+
+- Native head-consumption semantics in alembic heads
+  ([`bb92d6b`](https://github.com/TyrGunllod/GrindX/commit/bb92d6bc1aed25d13491dc2daf10eddf88c6069d))
+
+
 ## v1.91.0 (2026-12-15)
 
 ### Bug Fixes
