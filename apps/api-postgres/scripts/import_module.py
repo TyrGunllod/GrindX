@@ -131,6 +131,7 @@ def backup_existing(manifest: dict, target_api: str = "postgres") -> Path | None
         api_dir / "app" / "main.py",
         api_dir / "app" / "auth" / "dependencies.py",
         api_dir / "alembic" / "env.py",
+        api_dir / "alembic.ini",
     ]
     for f in files_to_backup:
         if f.exists():
@@ -717,6 +718,8 @@ def copy_migration(import_dir: Path) -> None:
         )
         chain_rev = rev
 
+    _register_version_location(module_name)
+
 
 def register_router(manifest: dict, force: bool, main_py: Path | None = None) -> None:
     module_name = manifest["module_name"]
@@ -965,6 +968,80 @@ def register_alembic_import(
     logger.info("Imports registrados em alembic/env.py: %s", model_files)
 
 
+def _register_version_location(module_name: str) -> None:
+    """Adiciona o dir de migrations do módulo ao ``version_locations`` do ini.
+
+    Manipulação por linha (não configparser) para preservar comentários.
+    Idempotente: token já presente → no-op.
+    """
+    ini_path = _get_api_dir() / "alembic.ini"
+    if not ini_path.exists():
+        logger.warning("alembic.ini não encontrado em %s", ini_path)
+        return
+    token = f"%(here)s/alembic/modulos/{module_name}/versions"
+    core = "%(here)s/alembic/versions"
+    lines = ini_path.read_text(encoding="utf-8").splitlines(keepends=True)
+
+    for index, line in enumerate(lines):
+        if line.strip().startswith("version_locations"):
+            if token in line:
+                return
+            paths = line.rstrip("\r\n").split("=", 1)[1].strip()
+            lines[index] = (
+                f"version_locations = {os.pathsep.join([paths, token])}\r\n"
+                if "\r\n" in line
+                else f"version_locations = {os.pathsep.join([paths, token])}\n"
+            )
+            ini_path.write_text("".join(lines), encoding="utf-8")
+            return
+
+    # Primeiro módulo: cria as duas linhas após prepend_sys_path (seção [alembic]).
+    insert_at = None
+    for index, line in enumerate(lines):
+        if line.strip().startswith("prepend_sys_path"):
+            insert_at = index + 1
+            break
+    if insert_at is None:
+        for index, line in enumerate(lines):
+            if line.strip().startswith("[alembic]"):
+                insert_at = index + 1
+                break
+    block = [
+        "version_path_separator = os\n",
+        f"version_locations = {os.pathsep.join([core, token])}\n",
+    ]
+    lines[insert_at:insert_at] = block
+    ini_path.write_text("".join(lines), encoding="utf-8")
+    logger.info("version_locations atualizado no alembic.ini: %s", token)
+
+
+def _unregister_version_location(module_name: str) -> None:
+    """Remove o dir do módulo do ``version_locations``; sem módulos, limpa as linhas."""
+    ini_path = _get_api_dir() / "alembic.ini"
+    if not ini_path.exists():
+        return
+    token = f"%(here)s/alembic/modulos/{module_name}/versions"
+    core = "%(here)s/alembic/versions"
+    lines = ini_path.read_text(encoding="utf-8").splitlines(keepends=True)
+
+    for index, line in enumerate(lines):
+        if line.strip().startswith("version_locations") and token in line:
+            paths = line.rstrip("\r\n").split("=", 1)[1].strip()
+            remaining = [p for p in paths.split(os.pathsep) if p != token]
+            if remaining == [core]:
+                # Só o core sobra: remove as duas linhas do ini.
+                remaining_lines = [
+                    l for l in lines if not l.strip().startswith("version_locations")
+                    and not l.strip().startswith("version_path_separator")
+                ]
+                lines = remaining_lines
+            else:
+                eol = "\r\n" if "\r\n" in line else "\n"
+                lines[index] = f"version_locations = {os.pathsep.join(remaining)}{eol}"
+            ini_path.write_text("".join(lines), encoding="utf-8")
+            return
+
+
 def _get_venv_python() -> str:
     """Retorna o caminho do Python do venv único da raiz, se existir."""
     venv_python = _get_monorepo_root() / ".venv" / "Scripts" / "python.exe"
@@ -1036,6 +1113,8 @@ def rollback(
             dest = api_dir / "app" / "auth" / "dependencies.py"
         elif f.name == "env.py":
             dest = api_dir / "alembic" / "env.py"
+        elif f.name == "alembic.ini":
+            dest = api_dir / "alembic.ini"
         else:
             continue
         shutil.copy2(f, dest)

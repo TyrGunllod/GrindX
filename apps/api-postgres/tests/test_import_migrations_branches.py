@@ -7,6 +7,7 @@ recusa de revision órfã com dica de recuperação e arquivo de legados.
 """
 
 import json
+import os
 import re
 from pathlib import Path
 
