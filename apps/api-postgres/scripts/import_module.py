@@ -1053,13 +1053,100 @@ def _get_venv_python() -> str:
     return sys.executable
 
 
-def run_migrations() -> None:
+def _module_tables_state(db_url: str, tables: list, schema: str | None) -> str:
+    """Estado das tabelas do módulo no banco: 'all' | 'none' | 'partial'.
+
+    Usa o inspector (funciona em PostgreSQL e SQLite nos testes; para SQLite
+    o schema é ignorado, pois não há schemas qualificados).
+    """
+    from sqlalchemy import create_engine, inspect
+
+    engine = create_engine(db_url)
+    try:
+        inspector = inspect(engine)
+        if engine.dialect.name == "sqlite":
+            existing = set(inspector.get_table_names())
+        elif schema:
+            existing = set(inspector.get_table_names(schema=schema))
+        else:
+            existing = set(inspector.get_table_names())
+    finally:
+        engine.dispose()
+    present = [t for t in tables if t in existing]
+    if not present:
+        return "none"
+    if len(present) == len(tables):
+        return "all"
+    return "partial"
+
+
+def run_migrations(module_name: str) -> None:
+    """Executa as migrations do sistema + módulos (ou adota via stamp).
+
+    A decisão vive aqui — o CLI do import e o runner em background do router
+    chamam o mesmo caminho:
+    - Branch do módulo aplicada (ou tabelas ausentes) → ``alembic upgrade heads``.
+    - Branch não aplicada e TODAS as tabelas do manifest existem (módulo re-
+      importado sobre tables órfãs de chain, ex. pós-recuperação do incidente)
+      → ``alembic stamp mod_<nome>@head``, com aviso de que mudanças de schema
+      novas ficam pendentes de revisão manual.
+    - Tabelas parcialmente existentes ou manifest sem ``tables`` → recusa.
+    """
     api_dir = _get_api_dir()
     python_exe = _get_venv_python()
+    cmd = [python_exe, "-m", "alembic", "upgrade", "heads"]
+
+    manifest_path = api_dir / "app" / "modules" / module_name / "module.json"
+    manifest = None
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("module.json do backend ilegível: %s", exc)
+
+    db_revs = _get_db_revisions()
+    module_revs = {
+        rev
+        for filepath in _module_versions_dir(module_name).glob("*.py")
+        if (rev := _revision_of(filepath))
+    }
+    if manifest and not (db_revs & module_revs):
+        tables = manifest.get("tables") or []
+        if not tables:
+            raise RuntimeError(
+                f"module.json de '{module_name}' sem 'tables'. Adicione a lista "
+                "de tabelas do módulo ao manifesto — sem ela não há como decidir "
+                "com segurança entre stamp e create."
+            )
+        state = _module_tables_state(
+            _get_database_url(), tables, manifest.get("schema_name")
+        )
+        if state == "all":
+            logger.warning(
+                "Tabelas de '%s' já existem no banco sem rastreio da branch — "
+                "adotando via stamp. Mudanças de schema da nova versão além das "
+                "já aplicadas ficam pendentes: revise antes de depender delas.",
+                module_name,
+            )
+            cmd = [
+                python_exe,
+                "-m",
+                "alembic",
+                "stamp",
+                f"{_branch_label(module_name)}@head",
+            ]
+        elif state == "partial":
+            raise RuntimeError(
+                f"Tabelas de '{module_name}' parcialmente existentes no banco — "
+                "estado inconsistente: nem stamp nem create é seguro. Resolva "
+                "manualmente (dropar as tabelas do módulo ou stampar a branch) "
+                "antes de importar."
+            )
+
     logger.info("Usando Python: %s", python_exe)
     try:
         result = subprocess.run(
-            [python_exe, "-m", "alembic", "upgrade", "head"],
+            cmd,
             cwd=api_dir,
             capture_output=True,
             text=True,
@@ -1074,8 +1161,13 @@ def run_migrations() -> None:
     except KeyboardInterrupt:
         raise RuntimeError("Migration interrompida pelo usuário.")
     if result.returncode != 0:
+        hint = ""
+        if "Can't locate revision" in (result.stderr or "") or "Can't locate revision" in (
+            result.stdout or ""
+        ):
+            hint = f"\n{_ORPHAN_RECOVERY_HINT}"
         raise RuntimeError(
-            f"Migration falhou:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
+            f"Migration falhou:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}{hint}"
         )
     logger.info("Migrations executadas com sucesso")
 
@@ -1264,7 +1356,7 @@ def import_module(
                 steps.append("Migração adiada (executada em segundo plano)")
             else:
                 if not dry_run:
-                    run_migrations()
+                    run_migrations(module_name)
                     revs = sorted(_get_db_revisions())
                     steps.append(
                         f"Schema nas revisões: {', '.join(revs) or 'desconhecidas'}"

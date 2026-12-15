@@ -32,31 +32,28 @@ router = APIRouter(prefix="/v1/import", tags=["Importação de Módulos"])
 
 
 def _run_migrations_background(module_name: str) -> None:
-    """Roda alembic upgrade head em background."""
-    api_dir = Path(__file__).resolve().parent.parent.parent
-    python_exe = sys.executable
-    cmd = [python_exe, "-m", "alembic", "upgrade", "head"]
+    """Roda alembic upgrade heads (ou stamp) em background.
+
+    Delega ao import_module.py para reusar a decisão stamp vs heads, a
+    dica de recuperação de revision órfã e o PYTHONPATH do subprocess.
+    """
     try:
-        result = subprocess.run(
-            cmd,
-            cwd=str(api_dir),
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode == 0:
-            logger.info("Migrações de '%s' concluídas com sucesso", module_name)
-        else:
-            logger.warning(
-                "Migrações de '%s' falharam: %s",
-                module_name,
-                result.stderr.strip() or result.stdout.strip(),
-            )
+        from scripts.import_module import run_migrations
+
+        run_migrations(module_name)
+        logger.info("Migrações de '%s' concluídas com sucesso", module_name)
     except subprocess.TimeoutExpired:
         logger.error(
             "Migrações de '%s' excederam timeout de 120s. "
             "Execute manualmente: make migrate",
             module_name,
+        )
+    except Exception as exc:
+        logger.error(
+            "Migrações de '%s' falharam: %s — se houver revision órfã, siga o "
+            "procedimento de emergência em docs/DATABASE.md",
+            module_name,
+            exc,
         )
 
 

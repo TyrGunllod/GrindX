@@ -327,3 +327,149 @@ def test_copy_migration_registra_version_location(api_env, monkeypatch):
 
     content = (api_env["api_dir"] / "alembic.ini").read_text(encoding="utf-8")
     assert "modulos/custo/versions" in content
+
+
+# --------------------- Task 3: run_migrations (stamp vs heads) ---------------------
+
+
+def _setup_backend_module(api_env: dict, tables: list | None = ["custos"]) -> None:
+    """module.json no backend + migration da branch no dir do módulo."""
+    module_json = {"module_name": "custo", "schema_name": "custo"}
+    if tables is not None:
+        module_json["tables"] = tables
+    backend = api_env["api_dir"] / "app" / "modules" / "custo"
+    backend.mkdir(parents=True, exist_ok=True)
+    (backend / "module.json").write_text(json.dumps(module_json), encoding="utf-8")
+    module_dir = _module_versions(api_env["api_dir"])
+    module_dir.mkdir(parents=True, exist_ok=True)
+    (module_dir / "100_custo.py").write_text(
+        f'revision: str = "100"\ndown_revision: str | None = "{NATIVE_REVISION}"\n'
+        f'branch_labels: str | list[str] = "mod_custo"\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture
+def fake_alembic(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Captura o cmd do subprocess do alembic e finge sucesso."""
+    captured = []
+
+    def fake_run(cmd, **kwargs):
+        captured.append(cmd)
+        import subprocess
+
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(im.subprocess, "run", fake_run)
+    return captured
+
+
+def test_run_migrations_upgrade_heads_quando_branch_aplicada(
+    api_env, monkeypatch, fake_alembic
+):
+    _setup_backend_module(api_env)
+    monkeypatch.setattr(
+        im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"}
+    )
+
+    im.run_migrations("custo")
+
+    assert fake_alembic[0][-2:] == ["upgrade", "heads"]
+
+
+def test_run_migrations_stamp_quando_tabelas_existentes(
+    api_env, monkeypatch, fake_alembic
+):
+    _setup_backend_module(api_env)
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    monkeypatch.setattr(im, "_module_tables_state", lambda *a, **k: "all")
+
+    im.run_migrations("custo")
+
+    assert fake_alembic[0][-2:] == ["stamp", "mod_custo@head"]
+
+
+def test_run_migrations_upgrade_heads_quando_tabelas_ausentes(
+    api_env, monkeypatch, fake_alembic
+):
+    _setup_backend_module(api_env)
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    monkeypatch.setattr(im, "_module_tables_state", lambda *a, **k: "none")
+
+    im.run_migrations("custo")
+
+    assert fake_alembic[0][-2:] == ["upgrade", "heads"]
+
+
+def test_run_migrations_recusa_tabelas_parciais(api_env, monkeypatch, fake_alembic):
+    _setup_backend_module(api_env)
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+    monkeypatch.setattr(im, "_module_tables_state", lambda *a, **k: "partial")
+
+    with pytest.raises(RuntimeError, match="parcialmente"):
+        im.run_migrations("custo")
+
+    assert fake_alembic == []
+
+
+def test_run_migrations_recusa_manifest_sem_tables(
+    api_env, monkeypatch, fake_alembic
+):
+    _setup_backend_module(api_env, tables=None)
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION})
+
+    with pytest.raises(RuntimeError, match="tables"):
+        im.run_migrations("custo")
+
+    assert fake_alembic == []
+
+
+def test_run_migrations_anexa_dica_quando_revision_orfa(
+    api_env, monkeypatch
+):
+    _setup_backend_module(api_env)
+    monkeypatch.setattr(im, "_get_db_revisions", lambda: {NATIVE_REVISION, "100"})
+    import subprocess
+
+    monkeypatch.setattr(
+        im.subprocess,
+        "run",
+        lambda cmd, **k: subprocess.CompletedProcess(
+            cmd, 1, stdout="", stderr="Can't locate revision identified by '999'"
+        ),
+    )
+
+    with pytest.raises(RuntimeError) as exc:
+        im.run_migrations("custo")
+
+    assert "DELETE FROM alembic_version" in str(exc.value)
+
+
+def test_module_tables_state_sqlite(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "banco.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE custos (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+    url = f"sqlite:///{db}"
+
+    assert im._module_tables_state(url, ["custos", "outras"], "custo") == "partial"
+
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE outras (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+
+    assert im._module_tables_state(url, ["custos", "outras"], "custo") == "all"
+
+
+def test_module_tables_state_nenhuma(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "banco2.db"
+    sqlite3.connect(db).close()
+    url = f"sqlite:///{db}"
+
+    assert im._module_tables_state(url, ["custos"], "custo") == "none"
