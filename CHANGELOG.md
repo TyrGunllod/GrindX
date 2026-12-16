@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v1.93.1 (2026-12-16)
+
+### Bug Fixes
+
+- Parse migration annotations like Union[...] in legacy files
+  ([`147bd26`](https://github.com/TyrGunllod/GrindX/commit/147bd26f3045902239386bc2fa428ace11142619))
+
+- Sqlserver modules no longer break the api-sqlserver on dual-context
+  ([`91abe6e`](https://github.com/TyrGunllod/GrindX/commit/91abe6ef6b60dc9459bec099d5cf7c246eaf3b3f))
+
+
 ## v1.93.0 (2026-12-15)
 
 ### Bug Fixes
